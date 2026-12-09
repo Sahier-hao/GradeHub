@@ -1,0 +1,42 @@
+// ============================================================
+//  ConsoleUtil.h
+//  说明：控制台输入输出工具。菜单输入一律按“整行”读取，避免
+//        cin >> int 失败后残留在缓冲区里导致后续菜单错位。
+// ============================================================
+
+#ifndef GRADEHUB_VIEW_CONSOLEUTIL_H
+#define GRADEHUB_VIEW_CONSOLEUTIL_H
+
+#include <string>
+
+#include "../service/GradeService.h"
+#include "../service/RankingService.h"
+#include "../service/StatisticsService.h"
+#include "../service/TrendService.h"
+
+namespace gradehub
+{
+
+void printRule(char ch = '=', int width = 68);
+void printHeader(const std::string &title);
+
+bool readLine(const std::string &prompt, std::string &out);
+bool readInt(const std::string &prompt, int &out);
+bool readIntInRange(const std::string &prompt, int minValue, int maxValue,
+                    int &out);
+
+std::string scoreStatusText(bool hasRecord, ScoreStatus status);
+std::string signedNumber(int value);
+std::string metricText(RankMetric metric, double value);
+
+void printDistribution(const Distribution &distribution);
+void printStudentReport(const StudentExamReport &report);
+void printRanking(const RankingResult &ranking);
+void printStatistics(const SubjectStatistics &stats);
+void printStudentTrend(const StudentTrend &trend);
+void printClassTrend(const ClassTrend &trend);
+void printProgressBoard(const ProgressBoard &board);
+
+} // namespace gradehub
+
+#endif // GRADEHUB_VIEW_CONSOLEUTIL_H
