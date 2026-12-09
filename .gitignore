@@ -1,0 +1,19 @@
+# 编译产物
+build/
+*.exe
+*.o
+*.obj
+
+# 运行期生成的报表
+reports/*.html
+
+# 编辑器与系统文件
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+desktop.ini
+
+# 临时数据
+build/
+*.tmp
