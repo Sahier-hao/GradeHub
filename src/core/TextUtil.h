@@ -1,0 +1,34 @@
+// ============================================================
+//  TextUtil.h
+//  说明：控制台与报表共用的文本工具：去空白、UTF-8 显示宽度、
+//        表格对齐、数字格式化、文件名清理和 HTML 转义。
+// ============================================================
+
+#ifndef GRADEHUB_CORE_TEXTUTIL_H
+#define GRADEHUB_CORE_TEXTUTIL_H
+
+#include <string>
+
+namespace gradehub
+{
+
+std::string trimText(const std::string &text);
+std::string toLowerAscii(const std::string &text);
+
+// 按终端显示宽度计算：ASCII 记 1，常见 CJK 字符记 2。
+int displayWidth(const std::string &text);
+
+// 右侧补空格，使显示宽度达到 width；已超宽则原样返回。
+std::string padRight(const std::string &text, int width);
+
+// 固定小数位格式化，例如 formatFixed(73.0, 1) -> "73.0"。
+std::string formatFixed(double value, int precision);
+
+// 把班级/考试/科目名转换为安全的文件名片段（保留中文）。
+std::string sanitizeFileName(const std::string &text);
+
+std::string escapeHtml(const std::string &text);
+
+} // namespace gradehub
+
+#endif // GRADEHUB_CORE_TEXTUTIL_H
