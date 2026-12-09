@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>成绩趋势与进步榜 · 软件2602 · 数学</title>
+<style>
+
+:root{--ink:#172033;--muted:#5d6b80;--line:#dbe3ee;--bg:#f3f6fb;--card:#fff;--blue:#2f6fed;--green:#1f9d63;--orange:#e8952e;--red:#d94f5c;--purple:#7556d8}
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(180deg,#eef3fb 0,#f7f9fc 300px,#f7f9fc 100%);color:var(--ink);font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC",Arial,sans-serif;line-height:1.6}
+.wrap{max-width:1180px;margin:0 auto;padding:34px 24px 60px}
+.eyebrow{letter-spacing:.18em;font-size:12px;color:var(--blue);font-weight:700}
+h1{font-size:30px;line-height:1.3;margin:8px 0 6px}
+h2{font-size:18px;margin:0 0 14px}
+.sub{font-size:16px;color:var(--muted);margin:0}
+.meta{font-size:13px;color:var(--muted);margin:10px 0 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:22px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;box-shadow:0 6px 20px rgba(31,45,70,.04)}
+.metric{font-size:26px;font-weight:700;margin:2px 0 0}
+.metric small{font-size:13px;font-weight:400;color:var(--muted)}
+.label{font-size:13px;color:var(--muted)}
+.chart-grid{display:grid;grid-template-columns:minmax(360px,440px) 1fr;gap:16px;margin:16px 0}
+@media(max-width:900px){.chart-grid{grid-template-columns:1fr}}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{background:#edf3fc;font-weight:700}
+tbody tr:hover{background:#f8fbff}
+.badge{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:700}
+.badge.pass{background:#e5f7ee;color:#147a4c}
+.badge.fail{background:#fdecee;color:#b02a38}
+.badge.absent{background:#fff3df;color:#9a5b05}
+.badge.missing{background:#eef1f6;color:#5d6b80}
+.note{background:#f0f5ff;border-left:4px solid var(--blue);border-radius:0 10px 10px 0;padding:12px 16px;color:#33445e;font-size:14px;margin-top:16px}
+.footer{margin-top:26px;color:var(--muted);font-size:12px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:900px){.two{grid-template-columns:1fr}}
+
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="eyebrow">TREND &amp; PROGRESS</div>
+<h1>成绩趋势与进步榜</h1>
+<p class="sub">软件2602 · 数学 · 学生辛</p>
+<p class="meta">生成时间：2026-12-10 02:11:25 ｜ 科目：数学 ｜ 数据来源：文本数据仓库</p>
+<div class="grid">
+<div class="card"><div class="label">考试次数</div><div class="metric">2 <small>次</small></div></div><div class="card"><div class="label">班级最新平均</div><div class="metric">81.00</div></div><div class="card"><div class="label">学生最新成绩</div><div class="metric">66</div></div><div class="card"><div class="label">首末变化</div><div class="metric">+6 分</div></div></div>
+<section class="card" style="margin-bottom:16px"><h2>成绩趋势</h2><svg viewBox="0 0 760 380" role="img" aria-label="成绩趋势折线图" style="width:100%;height:auto">
+<title>成绩趋势折线图</title>
+<line x1="64.00" y1="300.00" x2="720.00" y2="300.00" stroke="#e4eaf3" stroke-width="1"/>
+<text x="54.00" y="304.00" text-anchor="end" font-size="12" fill="#6b7a90">0</text>
+<line x1="64.00" y1="249.20" x2="720.00" y2="249.20" stroke="#e4eaf3" stroke-width="1"/>
+<text x="54.00" y="253.20" text-anchor="end" font-size="12" fill="#6b7a90">20</text>
+<line x1="64.00" y1="198.40" x2="720.00" y2="198.40" stroke="#e4eaf3" stroke-width="1"/>
+<text x="54.00" y="202.40" text-anchor="end" font-size="12" fill="#6b7a90">40</text>
+<line x1="64.00" y1="147.60" x2="720.00" y2="147.60" stroke="#e4eaf3" stroke-width="1"/>
+<text x="54.00" y="151.60" text-anchor="end" font-size="12" fill="#6b7a90">60</text>
+<line x1="64.00" y1="96.80" x2="720.00" y2="96.80" stroke="#e4eaf3" stroke-width="1"/>
+<text x="54.00" y="100.80" text-anchor="end" font-size="12" fill="#6b7a90">80</text>
+<line x1="64.00" y1="46.00" x2="720.00" y2="46.00" stroke="#e4eaf3" stroke-width="1"/>
+<text x="54.00" y="50.00" text-anchor="end" font-size="12" fill="#6b7a90">100</text>
+<circle cx="64.00" cy="113.73" r="5" fill="#e8952e" stroke="#ffffff" stroke-width="2"/>
+<text x="74.00" y="101.73" text-anchor="start" font-size="12" fill="#9a5b05">73.3</text>
+<text x="64.00" y="324.00" text-anchor="middle" font-size="12" fill="#2a3a52">期中</text>
+<text x="64.00" y="340.00" text-anchor="middle" font-size="11" fill="#8b98aa">2026-11-05</text>
+<circle cx="720.00" cy="94.26" r="5" fill="#e8952e" stroke="#ffffff" stroke-width="2"/>
+<text x="710.00" y="82.26" text-anchor="end" font-size="12" fill="#9a5b05">81.0</text>
+<text x="720.00" y="324.00" text-anchor="middle" font-size="12" fill="#2a3a52">期末</text>
+<text x="720.00" y="340.00" text-anchor="middle" font-size="11" fill="#8b98aa">2026-12-20</text>
+<polyline points="64.00,113.73 720.00,94.26 " fill="none" stroke="#e8952e" stroke-width="2.5" stroke-dasharray="7 5"/>
+<circle cx="64.00" cy="147.60" r="5.5" fill="#2f6fed" stroke="#ffffff" stroke-width="2"/>
+<text x="74.00" y="167.60" text-anchor="start" font-size="12" fill="#1d4fb8">60</text>
+<circle cx="720.00" cy="132.36" r="5.5" fill="#2f6fed" stroke="#ffffff" stroke-width="2"/>
+<text x="710.00" y="152.36" text-anchor="end" font-size="12" fill="#1d4fb8">66</text>
+<polyline points="64.00,147.60 720.00,132.36 " fill="none" stroke="#2f6fed" stroke-width="2.8"/>
+<line x1="70" y1="18" x2="104" y2="18" stroke="#2f6fed" stroke-width="3"/><text x="110" y="22" font-size="13" fill="#2a3a52">学生辛 个人成绩</text>
+<line x1="290" y1="18" x2="324" y2="18" stroke="#e8952e" stroke-width="3" stroke-dasharray="7 5"/><text x="330" y="22" font-size="13" fill="#2a3a52">班级平均分</text>
+<text x="18" y="24" font-size="12" fill="#6b7a90">分数</text>
+</svg>
+</section>
+<section class="card"><h2>趋势明细</h2>
+<table><thead><tr><th>考试</th><th>日期</th><th>学生成绩</th><th>状态</th><th>班级平均</th><th>实考人数</th></tr></thead><tbody>
+<tr><td>2026-2027学年第一学期期中考试</td><td>2026-11-05</td><td>60</td><td><span class="badge pass">正常</span></td><td>73.33</td><td>3</td></tr>
+<tr><td>2026-2027学年第一学期期末考试</td><td>2026-12-20</td><td>66</td><td><span class="badge pass">正常</span></td><td>81.00</td><td>4</td></tr>
+</tbody></table></section>
+<section class="card" style="margin-top:16px"><h2>进步榜：2026-2027学年第一学期期中考试 → 2026-2027学年第一学期期末考试</h2>
+<p class="meta">同一班级、同一科目；只比较两次考试均有正常成绩的学生。</p>
+<table><thead><tr><th>名次</th><th>学号</th><th>姓名</th><th>前一次</th><th>后一次</th><th>差值</th></tr></thead><tbody>
+<tr><td>1</td><td>20260013</td><td>学生辛</td><td>60</td><td>66</td><td>+6</td></tr>
+<tr><td>2</td><td>20260011</td><td>学生己</td><td>80</td><td>85</td><td>+5</td></tr>
+<tr><td>3</td><td>20260012</td><td>学生庚</td><td>80</td><td>83</td><td>+3</td></tr>
+</tbody></table></section>
+<div class="note"><strong>未参与进步榜：</strong>学生壬（20260014）：前一次未录入</div>
+<div class="note"><strong>口径说明：</strong>个人趋势与班级趋势均使用同一科目、同一及格线的正常成绩；班级平均分的分母为该次考试该科的实考人数。进步榜差值 = 后一次成绩 - 前一次成绩，按差值降序，同分同名次。缺考与未录入不参与平均值和进步榜，单独标记。</div>
+<div class="footer">GradeHub · 学生成绩管理系统 · 本页为离线 HTML，图表由 C++ 程序内嵌 SVG 生成。</div>
+</div>
+</body>
+</html>

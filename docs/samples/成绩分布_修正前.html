@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>成绩分布报表 · 软件2602 · 数学</title>
+<style>
+
+:root{--ink:#172033;--muted:#5d6b80;--line:#dbe3ee;--bg:#f3f6fb;--card:#fff;--blue:#2f6fed;--green:#1f9d63;--orange:#e8952e;--red:#d94f5c;--purple:#7556d8}
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(180deg,#eef3fb 0,#f7f9fc 300px,#f7f9fc 100%);color:var(--ink);font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC",Arial,sans-serif;line-height:1.6}
+.wrap{max-width:1180px;margin:0 auto;padding:34px 24px 60px}
+.eyebrow{letter-spacing:.18em;font-size:12px;color:var(--blue);font-weight:700}
+h1{font-size:30px;line-height:1.3;margin:8px 0 6px}
+h2{font-size:18px;margin:0 0 14px}
+.sub{font-size:16px;color:var(--muted);margin:0}
+.meta{font-size:13px;color:var(--muted);margin:10px 0 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:22px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;box-shadow:0 6px 20px rgba(31,45,70,.04)}
+.metric{font-size:26px;font-weight:700;margin:2px 0 0}
+.metric small{font-size:13px;font-weight:400;color:var(--muted)}
+.label{font-size:13px;color:var(--muted)}
+.chart-grid{display:grid;grid-template-columns:minmax(360px,440px) 1fr;gap:16px;margin:16px 0}
+@media(max-width:900px){.chart-grid{grid-template-columns:1fr}}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{background:#edf3fc;font-weight:700}
+tbody tr:hover{background:#f8fbff}
+.badge{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:700}
+.badge.pass{background:#e5f7ee;color:#147a4c}
+.badge.fail{background:#fdecee;color:#b02a38}
+.badge.absent{background:#fff3df;color:#9a5b05}
+.badge.missing{background:#eef1f6;color:#5d6b80}
+.note{background:#f0f5ff;border-left:4px solid var(--blue);border-radius:0 10px 10px 0;padding:12px 16px;color:#33445e;font-size:14px;margin-top:16px}
+.footer{margin-top:26px;color:var(--muted);font-size:12px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:900px){.two{grid-template-columns:1fr}}
+
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="eyebrow">GRADE DISTRIBUTION</div>
+<h1>成绩分布报表</h1>
+<p class="sub">软件2602 · 2026-2027学年第一学期期中考试 · 数学</p>
+<p class="meta">生成时间：2026-12-10 02:11:25 ｜ 满分：100 ｜ 及格线：60 分 ｜ 数据来源：文本数据仓库</p>
+<div class="grid">
+<div class="card"><div class="label">班级人数</div><div class="metric">4 <small>人</small></div></div><div class="card"><div class="label">实考人数</div><div class="metric">3 <small>统计分母</small></div></div><div class="card"><div class="label">平均分</div><div class="metric">73.00</div></div><div class="card"><div class="label">最高分</div><div class="metric">80</div></div><div class="card"><div class="label">最低分</div><div class="metric">59</div></div><div class="card"><div class="label">及格人数</div><div class="metric">2 <small>人</small></div></div><div class="card"><div class="label">不及格人数</div><div class="metric">1 <small>人</small></div></div><div class="card"><div class="label">及格率</div><div class="metric">66.7%</div></div><div class="card"><div class="label">缺考</div><div class="metric">0 <small>不计入分母</small></div></div><div class="card"><div class="label">未录入</div><div class="metric">1 <small>不计入分母</small></div></div></div>
+<div class="chart-grid">
+<section class="card"><h2>成绩分布饼图</h2><svg viewBox="0 0 760 360" role="img" aria-label="成绩分布饼图" style="width:100%;height:auto">
+<title>成绩分布饼图</title>
+<path d="M 190.00 180.00 L 190.00 52.00 A 128.00 128.00 0 0 1 300.85 244.00 Z" fill="#d94f5c" stroke="#ffffff" stroke-width="2"/>
+<text x="258.73" y="140.32" text-anchor="middle" dominant-baseline="middle" fill="#ffffff" font-size="13" font-weight="700">33.3%</text>
+<path d="M 190.00 180.00 L 300.85 244.00 A 128.00 128.00 0 1 1 190.00 52.00 Z" fill="#1f9d63" stroke="#ffffff" stroke-width="2"/>
+<text x="121.27" y="219.68" text-anchor="middle" dominant-baseline="middle" fill="#ffffff" font-size="13" font-weight="700">66.7%</text>
+<rect x="410" y="44.00" width="15" height="15" rx="3" fill="#d94f5c"/>
+<text x="436" y="56.00" font-size="14" fill="#2a3a52">0-59</text>
+<text x="536" y="56.00" font-size="14" fill="#5d6b80">1 人</text>
+<text x="626" y="56.00" font-size="14" fill="#5d6b80">33.3%</text>
+<rect x="410" y="100.00" width="15" height="15" rx="3" fill="#e8952e"/>
+<text x="436" y="112.00" font-size="14" fill="#2a3a52">60-69</text>
+<text x="536" y="112.00" font-size="14" fill="#5d6b80">0 人</text>
+<text x="626" y="112.00" font-size="14" fill="#5d6b80">0.0%</text>
+<rect x="410" y="156.00" width="15" height="15" rx="3" fill="#2f6fed"/>
+<text x="436" y="168.00" font-size="14" fill="#2a3a52">70-79</text>
+<text x="536" y="168.00" font-size="14" fill="#5d6b80">0 人</text>
+<text x="626" y="168.00" font-size="14" fill="#5d6b80">0.0%</text>
+<rect x="410" y="212.00" width="15" height="15" rx="3" fill="#1f9d63"/>
+<text x="436" y="224.00" font-size="14" fill="#2a3a52">80-89</text>
+<text x="536" y="224.00" font-size="14" fill="#5d6b80">2 人</text>
+<text x="626" y="224.00" font-size="14" fill="#5d6b80">66.7%</text>
+<rect x="410" y="268.00" width="15" height="15" rx="3" fill="#7556d8"/>
+<text x="436" y="280.00" font-size="14" fill="#2a3a52">90-100</text>
+<text x="536" y="280.00" font-size="14" fill="#5d6b80">0 人</text>
+<text x="626" y="280.00" font-size="14" fill="#5d6b80">0.0%</text>
+</svg>
+</section>
+<section class="card"><h2>分数段柱状图</h2><svg viewBox="0 0 720 360" role="img" aria-label="分数段柱状图" style="width:100%;height:auto">
+<title>分数段柱状图</title>
+<line x1="64.00" y1="300.00" x2="696.00" y2="300.00" stroke="#e4eaf3" stroke-width="1"/>
+<text x="54.00" y="304.00" text-anchor="end" font-size="12" fill="#6b7a90">0</text>
+<line x1="64.00" y1="233.50" x2="696.00" y2="233.50" stroke="#e4eaf3" stroke-width="1"/>
+<text x="54.00" y="237.50" text-anchor="end" font-size="12" fill="#6b7a90">1</text>
+<line x1="64.00" y1="167.00" x2="696.00" y2="167.00" stroke="#e4eaf3" stroke-width="1"/>
+<text x="54.00" y="171.00" text-anchor="end" font-size="12" fill="#6b7a90">2</text>
+<line x1="64.00" y1="100.50" x2="696.00" y2="100.50" stroke="#e4eaf3" stroke-width="1"/>
+<text x="54.00" y="104.50" text-anchor="end" font-size="12" fill="#6b7a90">3</text>
+<line x1="64.00" y1="34.00" x2="696.00" y2="34.00" stroke="#e4eaf3" stroke-width="1"/>
+<text x="54.00" y="38.00" text-anchor="end" font-size="12" fill="#6b7a90">4</text>
+<rect x="95.20" y="233.50" width="64" height="66.50" rx="5" fill="#d94f5c"/>
+<text x="127.20" y="225.50" text-anchor="middle" font-size="13" font-weight="700" fill="#2a3a52">1</text>
+<text x="127.20" y="322.00" text-anchor="middle" font-size="13" fill="#5d6b80">0-59</text>
+<rect x="221.60" y="300.00" width="64" height="0.00" rx="5" fill="#e8952e"/>
+<text x="253.60" y="292.00" text-anchor="middle" font-size="13" font-weight="700" fill="#2a3a52">0</text>
+<text x="253.60" y="322.00" text-anchor="middle" font-size="13" fill="#5d6b80">60-69</text>
+<rect x="348.00" y="300.00" width="64" height="0.00" rx="5" fill="#2f6fed"/>
+<text x="380.00" y="292.00" text-anchor="middle" font-size="13" font-weight="700" fill="#2a3a52">0</text>
+<text x="380.00" y="322.00" text-anchor="middle" font-size="13" fill="#5d6b80">70-79</text>
+<rect x="474.40" y="167.00" width="64" height="133.00" rx="5" fill="#1f9d63"/>
+<text x="506.40" y="159.00" text-anchor="middle" font-size="13" font-weight="700" fill="#2a3a52">2</text>
+<text x="506.40" y="322.00" text-anchor="middle" font-size="13" fill="#5d6b80">80-89</text>
+<rect x="600.80" y="300.00" width="64" height="0.00" rx="5" fill="#7556d8"/>
+<text x="632.80" y="292.00" text-anchor="middle" font-size="13" font-weight="700" fill="#2a3a52">0</text>
+<text x="632.80" y="322.00" text-anchor="middle" font-size="13" fill="#5d6b80">90-100</text>
+<text x="64.00" y="20" font-size="12" fill="#6b7a90">人数</text>
+</svg>
+</section>
+</div>
+<section class="card"><h2>学生明细</h2>
+<table><thead><tr><th>学号</th><th>姓名</th><th>状态</th><th>分数</th><th>判定</th></tr></thead><tbody>
+<tr><td>20260011</td><td>学生己</td><td><span class="badge pass">正常</span></td><td>80</td><td><span class="badge pass">及格</span></td></tr>
+<tr><td>20260012</td><td>学生庚</td><td><span class="badge pass">正常</span></td><td>80</td><td><span class="badge pass">及格</span></td></tr>
+<tr><td>20260013</td><td>学生辛</td><td><span class="badge pass">正常</span></td><td>59</td><td><span class="badge fail">不及格</span></td></tr>
+<tr><td>20260014</td><td>学生壬</td><td><span class="badge missing">未录入</span></td><td>—</td><td>不参与统计</td></tr>
+</tbody></table></section>
+<div class="note"><strong>统计口径：</strong>及格线为 60 分；平均分、最高分、最低分、及格率的分母均为实考人数 3 人。0 分属于正常成绩，计入统计；缺考 0 人、未录入 1 人单独标记，不计入分母。</div>
+<div class="two" style="margin-top:16px">
+<section class="card"><h2>缺考名单</h2><p class="sub">无</p></section>
+<section class="card"><h2>未录入名单</h2><p class="sub">学生壬（20260014）</p></section>
+</div>
+<div class="footer">GradeHub · 学生成绩管理系统 · 本页为离线 HTML，图表由 C++ 程序内嵌 SVG 生成。</div>
+</div>
+</body>
+</html>
