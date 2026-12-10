@@ -60,7 +60,7 @@ void ConsoleApp::loginAndRun()
 
     if (user.isAdmin())
     {
-        std::cout << "管理员模块由后续模块实现，当前分支暂未接入，"
+        std::cout << "管理员模块暂未接入，"
                      "请使用学生或教师账号演示。\n";
         return;
     }
