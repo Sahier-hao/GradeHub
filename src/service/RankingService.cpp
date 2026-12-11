@@ -16,13 +16,22 @@ namespace gradehub
 namespace
 {
 
-Result checkTeacherScope(const Repository &repo, const SessionUser &user,
-                         const std::string &classId)
+Result checkClassScope(const Repository &repo, const SessionUser &user,
+                       const std::string &classId)
 {
     if (repo.findClass(classId) == 0)
         return Result::fail("班级不存在: " + classId);
     if (user.isAdmin())
         return Result::ok();
+    if (user.isStudent())
+    {
+        const Student *student = repo.findStudent(user.linkId);
+        if (student == 0)
+            return Result::fail("学生信息不存在: " + user.linkId);
+        if (student->getClassId() != classId)
+            return Result::fail("越权：学生只能查看本班排名");
+        return Result::ok();
+    }
     if (!user.isTeacher())
         return Result::fail("越权：该操作仅限教师或管理员");
     const Teacher *teacher = repo.findTeacher(user.linkId);
@@ -57,7 +66,7 @@ Result RankingService::build(const SessionUser &user,
     out.order = order;
     out.subjectId = subjectId;
 
-    Result access = checkTeacherScope(repo_, user, classId);
+    Result access = checkClassScope(repo_, user, classId);
     if (!access.success)
         return access;
 

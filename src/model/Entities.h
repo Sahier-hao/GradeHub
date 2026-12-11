@@ -214,6 +214,12 @@ public:
     const std::string &getLinkId() const { return linkId_; }
     const std::string &getDisplayName() const { return displayName_; }
 
+    void setPassword(const std::string &password) { password_ = password; }
+    void setDisplayName(const std::string &displayName)
+    {
+        displayName_ = displayName;
+    }
+
 private:
     std::string username_;
     std::string password_;

@@ -36,6 +36,24 @@ std::string toLowerAscii(const std::string &text)
     return out;
 }
 
+std::string utf8Bom()
+{
+    return std::string("\xEF\xBB\xBF");
+}
+
+bool hasUtf8Bom(const std::string &text)
+{
+    return text.size() >= 3 &&
+           static_cast<unsigned char>(text[0]) == 0xEF &&
+           static_cast<unsigned char>(text[1]) == 0xBB &&
+           static_cast<unsigned char>(text[2]) == 0xBF;
+}
+
+std::string ensureUtf8Bom(const std::string &text)
+{
+    return hasUtf8Bom(text) ? text : utf8Bom() + text;
+}
+
 int displayWidth(const std::string &text)
 {
     int width = 0;

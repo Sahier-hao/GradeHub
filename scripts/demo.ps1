@@ -24,9 +24,12 @@ New-Item -ItemType Directory -Path $demoRoot | Out-Null
 # ANSI 代码页转换后失真。
 $dataDir = "build/demo-run/data"
 $reportDir = "build/demo-run/reports"
+$exportDir = "build/demo-run/exports"
+$logDir = "build/demo-run/logs"
 
 # 先播种一份干净数据。
-& $exe --seed-only --data-dir $dataDir --report-dir $reportDir | Out-Null
+& $exe --seed-only --data-dir $dataDir --report-dir $reportDir `
+    --export-dir $exportDir --log-dir $logDir | Out-Null
 if ($LASTEXITCODE -ne 0) {
     Write-Error "演示数据播种失败，退出码 $LASTEXITCODE"
     exit $LASTEXITCODE
@@ -61,11 +64,34 @@ $inputLines = @(
     # （五）1 趋势 HTML（学生辛）
     "4", "20260013",
 
-    # 返回教师菜单并退出登录
-    "0", "0",
+    # 退出趋势子菜单，返回教师菜单
+    "0",
 
-    # 学生登录，查看修正后的成绩与个人趋势
+    # （五）2 软件2601 学业预警与奖学金建议
+    "9", "1", "1",
+
+    # （二）2 学生检索与只读回存
+    "7", "1", "20260001", "20260001", "", "", "",
+
+    # （二）6 导出学生信息与全科成绩
+    "8", "1", "1",
+    "8", "2", "2", "1",
+
+    # （二）1 修改密码后恢复
+    "10", "123456", "654321", "654321",
+    "10", "654321", "123456", "123456",
+
+    # 退出教师登录
+    "0",
+
+    # 学生登录，查看个人信息、学业数据、导出、登录记录与改密
     "1", "s20260013", "123456",
+    "3",
+    "4", "1",
+    "5", "1",
+    "6",
+    "7", "123456", "654321", "654321",
+    "7", "654321", "123456", "123456",
     "1", "1",
     "2", "1",
     "0",
@@ -76,13 +102,23 @@ $inputLines = @(
 
 $outputFile = Join-Path $root "docs\演示输出.txt"
 $inputLines -join "`n" |
-    & $exe --data-dir $dataDir --report-dir $reportDir |
+    & $exe --data-dir $dataDir --report-dir $reportDir `
+        --export-dir $exportDir --log-dir $logDir |
     Tee-Object -FilePath $outputFile
 
 if ($LASTEXITCODE -ne 0) {
     Write-Error "演示运行失败，退出码 $LASTEXITCODE"
     exit $LASTEXITCODE
 }
+
+# 终端提示符本身带尾部空格；样例文件去掉行尾空白，便于 diff/评审。
+$outputText = [System.IO.File]::ReadAllText($outputFile)
+$outputText = [regex]::Replace(
+    $outputText, '[ \t]+(?=\r?$)', '',
+    [System.Text.RegularExpressions.RegexOptions]::Multiline
+)
+$utf8WithBom = New-Object System.Text.UTF8Encoding($true)
+[System.IO.File]::WriteAllText($outputFile, $outputText, $utf8WithBom)
 
 Write-Host ""
 Write-Host "演示输出已保存: $outputFile"

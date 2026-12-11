@@ -1,4 +1,4 @@
-# GradeHub scores v1
+﻿# GradeHub scores v1
 20260001	E_MID	S_MATH	88	normal
 20260001	E_MID	S_ENG	85	normal
 20260001	E_MID	S_CS	92	normal

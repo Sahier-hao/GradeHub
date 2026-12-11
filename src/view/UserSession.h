@@ -12,11 +12,16 @@
 #include <vector>
 
 #include "../core/Repository.h"
+#include "../service/AcademicService.h"
+#include "../service/AuthService.h"
+#include "../service/ExportService.h"
 #include "../service/GradeService.h"
+#include "../service/LoginHistoryService.h"
 #include "../service/RankingService.h"
 #include "../service/ReportService.h"
 #include "../service/SessionUser.h"
 #include "../service/StatisticsService.h"
+#include "../service/StudentService.h"
 #include "../service/TrendService.h"
 
 namespace gradehub
@@ -27,9 +32,14 @@ class UserSession
 public:
     UserSession(const SessionUser &user, Repository &repo, GradeService &grades,
                 RankingService &rankings, StatisticsService &stats,
-                TrendService &trends, ReportService &reports)
+                TrendService &trends, ReportService &reports,
+                AuthService &auth, StudentService &students,
+                AcademicService &academics, ExportService &exports,
+                LoginHistoryService &loginHistory)
         : user_(user), repo_(repo), grades_(grades), rankings_(rankings),
-          stats_(stats), trends_(trends), reports_(reports) {}
+          stats_(stats), trends_(trends), reports_(reports), auth_(auth),
+          students_(students), academics_(academics), exports_(exports),
+          loginHistory_(loginHistory) {}
 
     virtual ~UserSession() {}
 
@@ -60,6 +70,11 @@ protected:
     StatisticsService &stats_;
     TrendService &trends_;
     ReportService &reports_;
+    AuthService &auth_;
+    StudentService &students_;
+    AcademicService &academics_;
+    ExportService &exports_;
+    LoginHistoryService &loginHistory_;
 };
 
 } // namespace gradehub

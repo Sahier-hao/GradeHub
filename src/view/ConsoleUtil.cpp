@@ -356,4 +356,129 @@ void printProgressBoard(const ProgressBoard &board)
     std::cout << "\n说明：" << board.note << "\n";
 }
 
+void printStudentProfile(const Student &student, const ClassGroup &cls)
+{
+    printHeader("个人信息");
+    std::cout << "学号：" << student.getId() << "\n"
+              << "姓名：" << student.getName() << "\n"
+              << "性别：" << student.getGender() << "\n"
+              << "年级：" << student.getGrade() << "\n"
+              << "班级：" << cls.getName() << "（" << cls.getId() << "）\n"
+              << "联系方式：" << student.getPhone() << "\n"
+              << "说明：以上信息由管理员或教师维护，学生端只读。\n";
+}
+
+void printStudentList(const std::vector<const Student *> &students,
+                      const std::string &title)
+{
+    printHeader(title);
+    std::cout << padRight("学号", 14) << padRight("姓名", 14)
+              << padRight("性别", 8) << "联系方式\n";
+    for (size_t i = 0; i < students.size(); ++i)
+    {
+        std::cout << padRight(students[i]->getId(), 14)
+                  << padRight(students[i]->getName(), 14)
+                  << padRight(students[i]->getGender(), 8)
+                  << students[i]->getPhone() << "\n";
+    }
+    if (students.empty())
+        std::cout << "（没有匹配的学生）\n";
+}
+
+void printAcademicOverview(const AcademicOverview &overview)
+{
+    printHeader("个人学业数据");
+    std::cout << "学生：" << overview.studentName << "（" << overview.studentId
+              << "）    班级：" << overview.className << "\n"
+              << "考试：" << overview.examName << "\n\n";
+
+    if (overview.complete)
+    {
+        std::cout << "绩点：" << formatFixed(overview.gpa, 2)
+                  << "    总分排名：" << overview.totalRank << " / "
+                  << overview.participantCount
+                  << "    平均分排名：" << overview.averageRank << " / "
+                  << overview.participantCount << "\n\n";
+    }
+    else
+    {
+        std::cout << "绩点：—    排名：—（存在缺考或未录入科目）\n\n";
+    }
+
+    std::cout << padRight("科目", 18) << padRight("成绩", 10)
+              << padRight("及格线", 10) << "单科排名\n";
+    for (size_t i = 0; i < overview.subjects.size(); ++i)
+    {
+        const SubjectAcademicRow &row = overview.subjects[i];
+        std::cout << padRight(row.subjectName, 18)
+                  << padRight(formatFixed(row.score, 0), 10)
+                  << padRight(formatFixed(row.passMark, 0), 10)
+                  << row.rank << "\n";
+    }
+    std::cout << "\n说明：" << overview.note << "\n";
+}
+
+void printAssessmentBoard(const AssessmentBoard &board)
+{
+    printHeader("学业预警与奖学金建议");
+    std::cout << "班级：" << board.className << "    考试：" << board.examName
+              << "    可评定人数：" << board.participantCount << "\n\n";
+    std::cout << padRight("学号", 14) << padRight("姓名", 14)
+              << padRight("绩点", 8) << padRight("挂科", 8)
+              << padRight("名次", 8) << padRight("预警", 14)
+              << "奖学金建议\n";
+    for (size_t i = 0; i < board.rows.size(); ++i)
+    {
+        const AssessmentRow &row = board.rows[i];
+        std::cout << padRight(row.studentId, 14)
+                  << padRight(row.studentName, 14)
+                  << padRight(formatFixed(row.gpa, 2), 8)
+                  << padRight(formatFixed(row.failedCount, 0), 8)
+                  << padRight(formatFixed(row.rank, 0), 8)
+                  << padRight(warningLevelText(row.warning), 14)
+                  << scholarshipLevelText(row.scholarship) << "\n";
+    }
+    if (board.rows.empty())
+        std::cout << "（没有可评定的学生）\n";
+
+    std::cout << "\n奖学金建议名单：";
+    bool hasScholarship = false;
+    for (size_t i = 0; i < board.rows.size(); ++i)
+    {
+        if (board.rows[i].scholarship == ScholarshipLevel::None)
+            continue;
+        std::cout << (hasScholarship ? "；" : "")
+                  << board.rows[i].studentName << "（"
+                  << scholarshipLevelText(board.rows[i].scholarship) << "）";
+        hasScholarship = true;
+    }
+    if (!hasScholarship)
+        std::cout << "无";
+    std::cout << "\n";
+
+    if (!board.excluded.empty())
+    {
+        std::cout << "\n未参与评定：\n";
+        for (size_t i = 0; i < board.excluded.size(); ++i)
+            std::cout << "  - " << board.excluded[i] << "\n";
+    }
+    std::cout << "\n评定规则：" << board.note << "\n";
+}
+
+void printLoginHistory(const std::vector<LoginHistoryEntry> &entries)
+{
+    printHeader("个人登录记录");
+    if (entries.empty())
+    {
+        std::cout << "暂无登录记录。\n";
+        return;
+    }
+    std::cout << padRight("登录时间", 24) << padRight("角色", 12)
+              << "显示名\n";
+    for (size_t i = 0; i < entries.size(); ++i)
+        std::cout << padRight(entries[i].time, 24)
+                  << padRight(entries[i].role, 12)
+                  << entries[i].displayName << "\n";
+}
+
 } // namespace gradehub
