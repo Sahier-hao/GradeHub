@@ -8,11 +8,15 @@
 #define GRADEHUB_VIEW_CONSOLEAPP_H
 
 #include "../core/Repository.h"
+#include "../service/AcademicService.h"
 #include "../service/AuthService.h"
+#include "../service/ExportService.h"
 #include "../service/GradeService.h"
+#include "../service/LoginHistoryService.h"
 #include "../service/RankingService.h"
 #include "../service/ReportService.h"
 #include "../service/StatisticsService.h"
+#include "../service/StudentService.h"
 #include "../service/TrendService.h"
 
 namespace gradehub
@@ -23,9 +27,13 @@ class ConsoleApp
 public:
     ConsoleApp(Repository &repo, AuthService &auth, GradeService &grades,
                RankingService &rankings, StatisticsService &stats,
-               TrendService &trends, ReportService &reports)
+               TrendService &trends, ReportService &reports,
+               StudentService &students, AcademicService &academics,
+               ExportService &exports, LoginHistoryService &loginHistory)
         : repo_(repo), auth_(auth), grades_(grades), rankings_(rankings),
-          stats_(stats), trends_(trends), reports_(reports) {}
+          stats_(stats), trends_(trends), reports_(reports),
+          students_(students), academics_(academics), exports_(exports),
+          loginHistory_(loginHistory) {}
 
     void run();
 
@@ -39,6 +47,10 @@ private:
     StatisticsService &stats_;
     TrendService &trends_;
     ReportService &reports_;
+    StudentService &students_;
+    AcademicService &academics_;
+    ExportService &exports_;
+    LoginHistoryService &loginHistory_;
 };
 
 } // namespace gradehub

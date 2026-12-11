@@ -58,6 +58,10 @@ void ConsoleApp::loginAndRun()
     SessionUser user(account->getUsername(), account->getRole(),
                      account->getLinkId(), account->getDisplayName());
 
+    Result historyResult = loginHistory_.recordLogin(user);
+    if (!historyResult.success)
+        std::cout << "提示：登录记录写入失败：" << historyResult.message << "\n";
+
     if (user.isAdmin())
     {
         std::cout << "管理员模块暂未接入，"
@@ -69,12 +73,14 @@ void ConsoleApp::loginAndRun()
     if (user.isStudent())
     {
         session.reset(new StudentSession(user, repo_, grades_, rankings_, stats_,
-                                         trends_, reports_));
+                                         trends_, reports_, auth_, students_,
+                                         academics_, exports_, loginHistory_));
     }
     else if (user.isTeacher())
     {
         session.reset(new TeacherSession(user, repo_, grades_, rankings_, stats_,
-                                         trends_, reports_));
+                                         trends_, reports_, auth_, students_,
+                                         academics_, exports_, loginHistory_));
     }
     else
     {

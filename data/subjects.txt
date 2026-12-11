@@ -1,4 +1,4 @@
-# GradeHub subjects v1
+﻿# GradeHub subjects v1
 S_MATH	数学	100	60
 S_ENG	英语	100	60
 S_CS	程序设计基础	100	60

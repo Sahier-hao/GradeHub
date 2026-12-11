@@ -10,12 +10,17 @@
 #include "../src/core/FileIO.h"
 #include "../src/core/Repository.h"
 #include "../src/core/Result.h"
+#include "../src/core/TextUtil.h"
 #include "../src/data/DemoData.h"
+#include "../src/service/AcademicService.h"
 #include "../src/service/AuthService.h"
+#include "../src/service/ExportService.h"
 #include "../src/service/GradeService.h"
+#include "../src/service/LoginHistoryService.h"
 #include "../src/service/RankingService.h"
 #include "../src/service/ReportService.h"
 #include "../src/service/StatisticsService.h"
+#include "../src/service/StudentService.h"
 #include "../src/service/TrendService.h"
 #include "../src/storage/TextDataStore.h"
 
@@ -151,6 +156,8 @@ int main()
     const std::string root = "build/acceptance-work";
     const std::string dataDir = root + "/data";
     const std::string reportDir = root + "/reports";
+    const std::string exportDir = root + "/exports";
+    const std::string logDir = root + "/logs";
     const std::string legacyDir = root + "/legacy";
 
     if (!fileio::ensureDirectory(dataDir, error) ||
@@ -165,6 +172,9 @@ int main()
     Repository repo(store);
     demo::seed(repo.data());
     check(repo.save(error), "演示数据保存成功");
+    check(hasUtf8Bom(readText(dataDir + "/students.txt")) &&
+              hasUtf8Bom(readText(dataDir + "/scores.txt")),
+          "数据 TXT 统一写入 UTF-8 BOM");
 
     TextDataStore reloadStore(dataDir);
     Repository reloaded(reloadStore);
@@ -186,12 +196,160 @@ int main()
     StatisticsService statistics(repo);
     TrendService trends(repo);
     ReportService reports(repo, statistics, trends, reportDir);
+    AuthService accountAuth(repo);
+    StudentService studentAdmin(repo);
+    AcademicService academics(repo, rankings);
+    ExportService exports(repo, rankings, statistics, trends, exportDir);
+    LoginHistoryService loginHistory(logDir);
 
     SessionUser teacher("t001", Role::Teacher, "t001", "王老师");
     SessionUser teacher2("t002", Role::Teacher, "t002", "李老师");
     SessionUser student("s20260013", Role::Student, "20260013", "学生辛");
     SessionUser otherStudent("s20260011", Role::Student, "20260011", "学生己");
     SessionUser missingStudent("s20260014", Role::Student, "20260014", "学生壬");
+
+    // ---------- 徐卓航分工：账号、个人信息、学业统计与导出 ----------
+    Result passwordResult =
+        accountAuth.changePassword(teacher, "wrong", "654321");
+    check(!passwordResult.success && contains(passwordResult.message, "原密码"),
+          "错误原密码不能修改密码");
+    passwordResult = accountAuth.changePassword(teacher, "123456", "654321");
+    check(passwordResult.success &&
+              repo.findAccount("t001")->getPassword() == "654321",
+          "教师可修改本人密码");
+    const Account *changedAccount = 0;
+    check(accountAuth.login("t001", "654321", changedAccount).success,
+          "新密码可立即登录");
+    check(accountAuth.changePassword(teacher, "654321", "123456").success,
+          "密码恢复为演示值");
+    check(accountAuth.changePassword(student, "123456", "12345").message.find(
+              "6-20") != std::string::npos,
+          "过短的新密码被拒绝");
+
+    check(loginHistory.recordLogin(student).success,
+          "学生登录记录写入成功");
+    check(hasUtf8Bom(readText(logDir + "/login-history.txt")),
+          "登录记录 TXT 使用 UTF-8 BOM");
+    std::vector<LoginHistoryEntry> historyEntries;
+    Result historyResult = loginHistory.recent(student, 10, historyEntries);
+    check(historyResult.success && !historyEntries.empty() &&
+              historyEntries.back().displayName == "学生辛",
+          "学生可读取本人最近登录记录");
+
+    const Student *currentStudent = repo.findStudent("20260001");
+    check(currentStudent != 0, "学生信息编辑样例存在");
+    Student originalStudent = *currentStudent;
+    Student edited("20260001", "学生甲改", "女", 2026, "C2601",
+                   "13900000001");
+    Result editedResult = studentAdmin.updateStudent(teacher, edited);
+    check(editedResult.success &&
+              repo.findStudent("20260001")->getName() == "学生甲改",
+          "教师可编辑所辖班级学生信息");
+    check(repo.findAccount("s20260001")->getDisplayName() == "学生甲改",
+          "学生信息编辑同步账号显示名");
+    std::vector<const Student *> hits;
+    check(studentAdmin.searchStudents(teacher, "C2601", "139000", hits).success &&
+              hits.size() == 1 && hits[0]->getId() == "20260001",
+          "学生信息支持模糊检索");
+    check(!studentAdmin.searchStudents(teacher2, "C2602", "学生", hits).success,
+          "非任教班级学生信息不可检索");
+    Result restoreStudent = studentAdmin.updateStudent(teacher, originalStudent);
+    check(restoreStudent.success, "学生信息编辑结果可恢复");
+
+    AcademicOverview academic;
+    Result academicResult = academics.assessStudent(student, "E_MID", academic);
+    check(academicResult.success && academic.complete,
+          "学生个人学业数据生成成功");
+    checkNear(academic.gpa, 1.0 / 3.0, 1e-9,
+              "个人绩点按三科 4.0 制分段平均");
+    check(academic.totalRank == 3 && academic.averageRank == 3 &&
+              academic.participantCount == 3,
+          "个人总分/平均分排名为 3 / 3 人");
+    check(academic.subjects.size() == 3 && academic.subjects[0].rank == 3,
+          "个人单科排名与班级排名一致");
+
+    RankingResult studentRanking;
+    check(rankings.build(student, "C2602", "E_MID", RankMetric::Subject,
+                         "S_MATH", SortOrder::Descending, studentRanking)
+              .success,
+          "学生可查看本班单科排名");
+    SessionUser firstClassStudent("s20260001", Role::Student, "20260001",
+                                  "学生甲");
+    check(!rankings.build(firstClassStudent, "C2602", "E_MID",
+                          RankMetric::Subject, "S_MATH",
+                          SortOrder::Descending, studentRanking)
+               .success,
+          "学生不能查看其他班排名");
+
+    AssessmentBoard assessment;
+    Result assessed =
+        academics.assessClass(teacher, "C2601", "E_MID", assessment);
+    check(assessed.success && assessment.rows.size() == 5,
+          "教师可生成完整班级学业评定");
+    const AssessmentRow *firstScholar = 0;
+    const AssessmentRow *warningRow = 0;
+    for (size_t i = 0; i < assessment.rows.size(); ++i)
+    {
+        if (assessment.rows[i].studentId == "20260003")
+            firstScholar = &assessment.rows[i];
+        if (assessment.rows[i].studentId == "20260004")
+            warningRow = &assessment.rows[i];
+    }
+    check(firstScholar != 0 &&
+              firstScholar->scholarship == ScholarshipLevel::First,
+          "绩点高、无挂科、排名第一进入一等奖学金建议");
+    check(warningRow != 0 && warningRow->failedCount == 2 &&
+              warningRow->warning == WarningLevel::Red,
+          "绩点过低且挂科触发红色预警");
+    Result deniedAssessment =
+        academics.assessClass(student, "C2602", "E_MID", assessment);
+    check(!deniedAssessment.success && contains(deniedAssessment.message, "越权"),
+          "学生不能生成班级评定");
+
+    assessed = academics.assessClass(teacher, "C2602", "E_MID", assessment);
+    check(assessed.success && assessment.rows.size() == 3 &&
+              assessment.excluded.size() == 1 &&
+              contains(assessment.excluded[0], "学生壬"),
+          "缺考/未录入学生不参与学业评定并单列");
+
+    std::string personalExport;
+    Result exported = exports.exportStudentReport(student, "S_MATH",
+                                                 personalExport);
+    check(exported.success && !personalExport.empty(),
+          "学生个人单科成绩报表导出成功");
+    std::string personalText = readText(personalExport);
+    check(hasUtf8Bom(personalText) && contains(personalText, "数学") &&
+              contains(personalText, "59") &&
+              contains(personalText, "66"),
+          "个人成绩导出使用 UTF-8 BOM 且包含筛选科目与两次考试");
+    std::string allPersonalExport;
+    check(exports.exportStudentReport(student, "", allPersonalExport).success &&
+              contains(readText(allPersonalExport), "全部成绩") &&
+              contains(readText(allPersonalExport), "程序设计基础"),
+          "学生可导出全部成绩报表");
+
+    std::string rosterExport;
+    check(exports.exportClassStudents(teacher, "C2601", rosterExport).success &&
+              contains(readText(rosterExport), "学生甲"),
+          "教师可批量导出班级学生信息");
+    std::string gradeExport;
+    check(exports.exportClassGrades(teacher, "C2602", "E_MID", gradeExport)
+              .success &&
+              contains(readText(gradeExport), "数学"),
+          "教师可导出班级全科成绩单");
+    std::string rankingExport;
+    check(exports.exportClassRankings(teacher, "C2602", "E_MID", rankingExport)
+              .success &&
+              contains(readText(rankingExport), "排名"),
+          "教师可导出班级排名表");
+    std::string statisticsExport;
+    check(exports.exportClassStatistics(teacher, "C2602", "E_MID",
+                                        statisticsExport)
+              .success &&
+              contains(readText(statisticsExport), "及格率"),
+          "教师可导出班级统计报表");
+    check(!exports.exportClassStudents(teacher2, "C2602", rosterExport).success,
+          "非任教班级教师不能导出班级数据");
 
     SubjectStatistics stats;
     Result result = statistics.compute(teacher, "C2602", "E_MID", "S_MATH",
@@ -323,6 +481,13 @@ int main()
     Repository flakyRepo(flakyStore);
     check(flakyRepo.load(error), "回滚测试仓库加载成功");
     GradeService flakyGrades(flakyRepo);
+    AuthService flakyAuth(flakyRepo);
+
+    flakyStore.failNextSave();
+    result = flakyAuth.changePassword(teacher, "123456", "abcdef");
+    check(!result.success && contains(result.message, "保存失败") &&
+              flakyRepo.findAccount("t001")->getPassword() == "123456",
+          "密码保存失败后恢复原密码");
 
     flakyStore.failNextSave();
     result = flakyGrades.setScore(teacher, "C2602", "E_MID", "20260013",

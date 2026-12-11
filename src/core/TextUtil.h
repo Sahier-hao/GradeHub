@@ -15,6 +15,11 @@ namespace gradehub
 std::string trimText(const std::string &text);
 std::string toLowerAscii(const std::string &text);
 
+// UTF-8 BOM 便于 Windows 记事本等编辑器正确识别中文文本。
+std::string utf8Bom();
+bool hasUtf8Bom(const std::string &text);
+std::string ensureUtf8Bom(const std::string &text);
+
 // 按终端显示宽度计算：ASCII 记 1，常见 CJK 字符记 2。
 int displayWidth(const std::string &text);
 

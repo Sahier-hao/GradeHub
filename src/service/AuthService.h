@@ -1,6 +1,7 @@
 // ============================================================
 //  AuthService.h
-//  说明：账号密码登录。账号由管理员统一创建，本模块不提供注册。
+//  说明：账号密码登录与学生/教师自改密码。账号由管理员统一创建，
+//        本模块不提供注册或重置他人密码。
 // ============================================================
 
 #ifndef GRADEHUB_SERVICE_AUTHSERVICE_H
@@ -8,6 +9,7 @@
 
 #include "../core/Repository.h"
 #include "../core/Result.h"
+#include "SessionUser.h"
 
 namespace gradehub
 {
@@ -15,14 +17,18 @@ namespace gradehub
 class AuthService
 {
 public:
-    explicit AuthService(const Repository &repo) : repo_(repo) {}
+    explicit AuthService(Repository &repo) : repo_(repo) {}
 
     // 成功时 account 指向仓库中的账号对象；失败时 message 为统一提示。
     Result login(const std::string &username, const std::string &password,
                  const Account *&account) const;
 
+    // 学生/教师只允许修改自己的密码；保存失败时恢复原密码。
+    Result changePassword(const SessionUser &user, const std::string &oldPassword,
+                          const std::string &newPassword);
+
 private:
-    const Repository &repo_;
+    Repository &repo_;
 };
 
 } // namespace gradehub

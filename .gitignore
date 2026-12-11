@@ -6,6 +6,8 @@ build/
 
 # 运行期生成的报表
 reports/*.html
+exports/*.txt
+logs/*.txt
 
 # 编辑器与系统文件
 .claude/

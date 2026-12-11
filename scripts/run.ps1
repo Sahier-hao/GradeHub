@@ -7,4 +7,5 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
-& (Join-Path $root "build\gradehub.exe") --data-dir "data" --report-dir "reports"
+& (Join-Path $root "build\gradehub.exe") --data-dir "data" --report-dir "reports" `
+    --export-dir "exports" --log-dir "logs"
