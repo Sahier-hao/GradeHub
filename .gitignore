@@ -8,6 +8,7 @@ build/
 reports/*.html
 
 # 编辑器与系统文件
+.claude/
 .vscode/
 .idea/
 *.swp
