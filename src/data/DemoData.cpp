@@ -94,6 +94,9 @@ void seed(RepositoryData &data)
                                     "王老师"));
     data.accounts.push_back(Account("t002", "123456", Role::Teacher, "t002",
                                     "李老师"));
+    // 超级管理员账号不绑定学号/教师编号，用于（三）1 账号管理演示。
+    data.accounts.push_back(Account("admin", "123456", Role::Admin, "",
+                                    "系统管理员"));
 
     // ---------- 成绩：软件2601 期中 ----------
     addScore(data, "20260001", "E_MID", "S_MATH", 88);

@@ -11,6 +11,7 @@
 #include "../src/core/Repository.h"
 #include "../src/core/Result.h"
 #include "../src/data/DemoData.h"
+#include "../src/service/AccountService.h"
 #include "../src/service/AuthService.h"
 #include "../src/service/GradeService.h"
 #include "../src/service/RankingService.h"
@@ -555,6 +556,116 @@ int main()
         check(restartResult.success && restartStudentTrend.points.size() == 2,
               "重启后仍能读取两次考试历史");
     }
+
+    // ---------- 12. （三）1 全局账号管理与（三）2 权限管控 ----------
+    const std::string adminDir = root + "/admin";
+    TextDataStore adminStore(adminDir);
+    Repository adminRepo(adminStore);
+    demo::seed(adminRepo.data());
+    check(adminRepo.save(error), "账号管理测试数据保存成功");
+
+    TextDataStore adminReloadStore(adminDir);
+    Repository adminReloaded(adminReloadStore);
+    check(adminReloaded.load(error), "带启用位的账号文件可重新加载");
+    const Account *seededAdmin = adminReloaded.findAccount("admin");
+    check(seededAdmin != 0 && seededAdmin->getRole() == Role::Admin &&
+              seededAdmin->getEnabled(),
+          "演示管理员账号默认启用");
+    check(contains(readText(adminDir + "/accounts.txt"),
+                   "admin\t123456\tadmin\t\t系统管理员\t1"),
+          "accounts.txt 写出 6 列并带启用位");
+
+    AccountService accounts(adminRepo);
+    SessionUser adminUser("admin", Role::Admin, "", "系统管理员");
+    std::vector<const Account *> reportAccounts;
+
+    check(!accounts.createAccount(student,
+                                  Account("s20260001x", "123456",
+                                          Role::Student, "20260001", "学生甲"))
+               .success,
+          "学生不能新建账号（服务层越权拦截）");
+    check(!accounts.resetPassword(teacher, "admin", "hack").success,
+          "教师不能重置账号密码");
+    check(!accounts.listAccounts(student, false, Role::Student, reportAccounts)
+               .success,
+          "学生不能查看账号列表");
+
+    Result adminResult = accounts.createAccount(
+        adminUser, Account("s20260009", "123456", Role::Student, "20260009",
+                           "学生测试"));
+    check(!adminResult.success && contains(adminResult.message, "学号"),
+          "新建学生账号必须绑定已存在的学号");
+
+    adminResult = accounts.createAccount(
+        adminUser, Account("stu_test", "123456", Role::Student, "20260013",
+                           "学生辛测试号"));
+    check(adminResult.success, "管理员可以新建学生账号");
+    check(!accounts.createAccount(adminUser,
+                                  Account("stu_test", "123456", Role::Student,
+                                          "20260013", "学生辛测试号"))
+               .success,
+          "重复账号被拒绝");
+
+    {
+        AuthService adminAuth(adminRepo);
+        const Account *account = 0;
+        check(adminAuth.login("stu_test", "123456", account).success &&
+                  account != 0 && account->getRole() == Role::Student,
+              "新建账号可以登录");
+    }
+
+    check(accounts.setAccountEnabled(adminUser, "stu_test", false).success,
+          "管理员可以禁用账号");
+    {
+        AuthService adminAuth(adminRepo);
+        const Account *account = 0;
+        Result disabled = adminAuth.login("stu_test", "123456", account);
+        Result wrongPassword = adminAuth.login("stu_test", "bad", account);
+        check(!disabled.success &&
+                  disabled.message == wrongPassword.message,
+              "禁用账号登录失败且不泄露账号状态");
+    }
+    check(accounts.setAccountEnabled(adminUser, "stu_test", true).success,
+          "管理员可以重新启用账号");
+
+    check(accounts.resetPassword(adminUser, "stu_test", "abc123").success,
+          "管理员可以重置账号密码");
+    {
+        AuthService adminAuth(adminRepo);
+        const Account *account = 0;
+        Result oldPassword = adminAuth.login("stu_test", "123456", account);
+        Result newPassword = adminAuth.login("stu_test", "abc123", account);
+        check(!oldPassword.success && newPassword.success,
+              "重置后旧密码失效、新密码生效");
+    }
+
+    SessionUser selfStudent("stu_test", Role::Student, "20260013", "学生辛");
+    check(!accounts.changeOwnPassword(selfStudent, "wrong", "n1").success,
+          "自助改密校验原密码");
+    check(accounts.changeOwnPassword(selfStudent, "abc123", "def456").success,
+          "自助改密成功");
+    check(!accounts.setAccountEnabled(adminUser, "admin", false).success,
+          "不能禁用当前登录的账号");
+    check(!accounts.deleteAccount(adminUser, "stu_test").success,
+          "删除绑定学生的账号被拒绝");
+
+    adminResult = accounts.createAccount(
+        adminUser, Account("tmpadmin", "123456", Role::Admin, "", "临时管理员"));
+    check(adminResult.success, "管理员可以新建管理员账号");
+    check(accounts.deleteAccount(adminUser, "tmpadmin").success,
+          "删除未绑定学生的账号成功");
+
+    TextDataStore adminFinalStore(adminDir);
+    Repository adminFinalRepo(adminFinalStore);
+    check(adminFinalRepo.load(error) && adminFinalRepo.findAccount("tmpadmin") == 0,
+          "账号删除已持久化到文件");
+
+    check(legacyRepo.findAccount("tea") != 0 &&
+              legacyRepo.findAccount("tea")->getEnabled(),
+          "旧版 5 列账号按启用读取");
+    check(contains(readText(legacyDir + "/accounts.txt"),
+                   "tea\t123456\tteacher\tt1\t测试老师\t1"),
+          "旧账号另存后补上启用位");
 
     std::cout << "\n========================================\n";
     std::cout << "验收检查：" << gChecks << " 项，失败 " << gFailures << " 项\n";

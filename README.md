@@ -10,7 +10,7 @@ Sahier-hao · 2987966997@qq.com
 
 ## 已实现功能
 
-本项目已实现以下六项功能：
+本项目已实现以下功能：
 
 | 分工 | 功能 | 入口 |
 | --- | --- | --- |
@@ -20,8 +20,10 @@ Sahier-hao · 2987966997@qq.com
 | （二）5 | 班级单科平均、最高、最低、及格率、五档分布 | 教师菜单 3 |
 | （四）2 | 离线 HTML 饼图 + 分数段柱状图 + 统计数字 | 教师菜单 4 |
 | （五）1 | 个人/班级趋势、两次考试进步榜、趋势 HTML | 教师菜单 5 |
+| （三）1 | 管理员批量新增/删除/禁用账号、重置密码、修改本人密码 | 管理员菜单 2–6 |
+| （三）2 | 三类角色权限固化：管理员入口、服务层越权拦截、禁用账号拒登 | 登录角色分发 |
 
-管理员模块、学生信息编辑、批量导入导出、操作日志、多班级横向对比不在本次范围内；本分支
+学生信息编辑、批量导入导出、操作日志、多班级横向对比不在本次范围内；本分支
 在 `docs/接口契约.md` 中写明了对接方式和待接接口。
 
 ## 编译与运行
@@ -37,7 +39,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 # 运行（使用仓库内 data/ 与 reports/）
 powershell -ExecutionPolicy Bypass -File scripts\run.ps1
 
-# 验收测试（120 项）
+# 验收测试（145 项）
 powershell -ExecutionPolicy Bypass -File scripts\test.ps1
 
 # 自动演示（使用 build/demo-run/，不改 data/）
@@ -72,6 +74,7 @@ build\gradehub.exe --seed-only --data-dir data --report-dir reports
 | `s20260013` | `123456` | 学生 | 学生辛，软件2602 |
 | `s20260014` | `123456` | 学生 | 学生壬，软件2602，数学期中未录入 |
 | `s20260001` | `123456` | 学生 | 学生甲，软件2601 |
+| `admin` | `123456` | 超级管理员 | 系统管理员，可管理全部账号 |
 
 演示密码仅用于课程演示，正式部署应改为哈希存储。
 
@@ -99,7 +102,7 @@ src/
   core/            Result、Repository、FileIO、TextUtil
   model/           Student/ClassGroup/Teacher/Subject/Exam/ScoreRecord/Account
   storage/         IDataStore、TextDataStore
-  service/         Auth/Grade/Ranking/Statistics/Trend/Report
+  service/         Auth/Account/Grade/Ranking/Statistics/Trend/Report
   view/            ConsoleApp、UserSession、StudentSession、TeacherSession
   data/            DemoData
 tests/             acceptance.cpp（120 项检查）
@@ -121,7 +124,7 @@ build/             编译产物与临时测试数据（不提交）
 
 - `docs/接口契约.md`：组内公共接口、文件格式、权限矩阵、待联调接口。
 - `docs/实验复用说明.md`：原实验文件/函数 → 新代码位置、保留/修改/原因/验证。
-- `docs/验收记录.md`：120 项测试、六项功能验收表、实际数字。
+- `docs/验收记录.md`：145 项测试、功能验收表、实际数字。
 - `docs/演示步骤.md`：账号、菜单路径、预期结果。
 - `docs/实验来源与Agent改造说明.md`：原实验人工版/AI 版路径、哈希与 Agent 改造标注。
 - `docs/综合实践报告.md` / `.docx`：按报告模板整理的个人部分。
@@ -135,7 +138,7 @@ build/             编译产物与临时测试数据（不提交）
 
 ## 已知限制
 
-- 管理员模块尚未接入；管理员账号登录会提示暂未接入。
+- 学生信息管理、批量导入导出、操作日志、多班级横向对比仍未接入。
 - 文本存储未做并发文件锁，演示时只运行一个写进程。
 - 演示密码为明文，正式环境需改为哈希。
 - 报表是静态快照，不随数据变化自动刷新；需要最新结果时重新生成。

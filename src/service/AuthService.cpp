@@ -22,8 +22,8 @@ Result AuthService::login(const std::string &username,
         return Result::fail("密码不能为空");
 
     const Account *found = repo_.findAccount(name);
-    // 账号不存在与密码错误使用同一提示，避免泄露账号是否存在。
-    if (found == 0 || found->getPassword() != password)
+    // 账号不存在、密码错误、账号被禁用使用同一提示，避免泄露账号状态。
+    if (found == 0 || found->getPassword() != password || !found->getEnabled())
         return Result::fail("账号或密码错误");
 
     account = found;

@@ -38,8 +38,11 @@ void UserSession::run()
 void UserSession::printSessionHeader() const
 {
     printRule();
-    std::cout << "[" << roleTitle() << "] " << user_.displayName << "（"
-              << user_.linkId << "）";
+    std::cout << "[" << roleTitle() << "] " << user_.displayName;
+    if (!user_.linkId.empty())
+        std::cout << "（" << user_.linkId << "）";
+    else
+        std::cout << "（账号 " << user_.username << "）";
     if (user_.isStudent())
     {
         const Student *student = repo_.findStudent(user_.linkId);
