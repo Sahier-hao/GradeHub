@@ -12,6 +12,7 @@
 
 #include "../core/Repository.h"
 #include "../core/Result.h"
+#include "ILogger.h"
 #include "SessionUser.h"
 #include "StatisticsService.h"
 #include "TrendService.h"
@@ -23,7 +24,8 @@ class ReportService
 {
 public:
     ReportService(const Repository &repo, const StatisticsService &stats,
-                  const TrendService &trends, const std::string &reportDir);
+                  const TrendService &trends, const std::string &reportDir,
+                  ILogger *logger = 0);
 
     // 生成“成绩分布”报表：饼图 + 分数段柱状图 + 统计卡片 + 明细表。
     Result generateDistribution(const SessionUser &user,
@@ -53,6 +55,7 @@ private:
     const StatisticsService &stats_;
     const TrendService &trends_;
     std::string reportDir_;
+    ILogger *logger_;
 };
 
 } // namespace gradehub

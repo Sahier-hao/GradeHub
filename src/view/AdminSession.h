@@ -20,9 +20,10 @@ public:
     AdminSession(const SessionUser &user, Repository &repo,
                  GradeService &grades, RankingService &rankings,
                  StatisticsService &stats, TrendService &trends,
-                 ReportService &reports, AccountService &accounts)
+                 ReportService &reports, AccountService &accounts,
+                 LogService &logs)
         : UserSession(user, repo, grades, rankings, stats, trends, reports,
-                      accounts) {}
+                      accounts, logs) {}
 
 protected:
     virtual std::string roleTitle() const;
@@ -36,6 +37,10 @@ private:
     bool handleToggleEnabled();
     bool handleDelete();
     bool handleChangeOwnPassword();
+    bool handleLogs();
+    bool handleLogQuery();
+    bool handleLogClear();
+    void printLogRows(const std::vector<LogEntry> &rows) const;
 
     void printAccounts(const std::vector<const Account *> &rows) const;
     bool readUsername(const std::string &prompt, std::string &username) const;

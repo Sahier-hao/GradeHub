@@ -21,6 +21,7 @@
 #include "core/Repository.h"
 #include "data/DemoData.h"
 #include "service/AccountService.h"
+#include "service/LogService.h"
 #include "service/AuthService.h"
 #include "service/GradeService.h"
 #include "service/RankingService.h"
@@ -48,6 +49,7 @@ void printUsage()
     std::cout << "用法: gradehub [选项]\n"
               << "  --data-dir <目录>    数据目录，默认 data\n"
               << "  --report-dir <目录>  报表目录，默认 reports\n"
+              << "  --log-dir <目录>     操作日志目录，默认 logs\n"
               << "  --seed-only          仅在数据为空时生成演示数据后退出\n"
               << "  --help               显示帮助\n";
 }
@@ -60,6 +62,7 @@ int main(int argc, char **argv)
 
     std::string dataDir = "data";
     std::string reportDir = "reports";
+    std::string logDir = "logs";
     bool seedOnly = false;
 
     for (int i = 1; i < argc; ++i)
@@ -72,6 +75,10 @@ int main(int argc, char **argv)
         else if (arg == "--report-dir" && i + 1 < argc)
         {
             reportDir = argv[++i];
+        }
+        else if (arg == "--log-dir" && i + 1 < argc)
+        {
+            logDir = argv[++i];
         }
         else if (arg == "--seed-only")
         {
@@ -118,18 +125,20 @@ int main(int argc, char **argv)
         return 0;
     }
 
-    AuthService auth(repo);
-    GradeService grades(repo);
+    LogService logs(logDir);
+    AuthService auth(repo, &logs);
+    GradeService grades(repo, &logs);
     RankingService rankings(repo);
     StatisticsService stats(repo);
     TrendService trends(repo);
-    ReportService reports(repo, stats, trends, reportDir);
-    AccountService accounts(repo);
+    ReportService reports(repo, stats, trends, reportDir, &logs);
+    AccountService accounts(repo, &logs);
 
-    std::cout << "数据目录：" << dataDir << "    报表目录：" << reportDir << "\n";
+    std::cout << "数据目录：" << dataDir << "    报表目录：" << reportDir
+              << "    日志目录：" << logDir << "\n";
 
     ConsoleApp app(repo, auth, grades, rankings, stats, trends, reports,
-                   accounts);
+                   accounts, logs);
     app.run();
 
     if (!repo.save(error))

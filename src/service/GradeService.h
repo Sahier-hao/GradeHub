@@ -13,6 +13,7 @@
 
 #include "../core/Repository.h"
 #include "../core/Result.h"
+#include "ILogger.h"
 #include "SessionUser.h"
 
 namespace gradehub
@@ -58,7 +59,8 @@ struct StudentExamReport
 class GradeService
 {
 public:
-    explicit GradeService(Repository &repo) : repo_(repo) {}
+    explicit GradeService(Repository &repo, ILogger *logger = 0)
+        : repo_(repo), logger_(logger) {}
 
     // 学生只能查本人；教师只能查所辖班级；管理员不限。
     Result queryForStudent(const SessionUser &user, const std::string &studentId,
@@ -86,6 +88,7 @@ private:
                             const Exam *&exam, const Subject *&subject) const;
 
     Repository &repo_;
+    ILogger *logger_;
 };
 
 } // namespace gradehub

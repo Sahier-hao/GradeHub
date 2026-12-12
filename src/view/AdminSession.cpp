@@ -39,6 +39,7 @@ void AdminSession::printMenu() const
     std::cout << "  4. 启用 / 禁用账号\n";
     std::cout << "  5. 删除账号\n";
     std::cout << "  6. 修改本人密码\n";
+    std::cout << "  7. 操作日志（检索 / 导出 / 清空）\n";
     std::cout << "  0. 退出登录\n";
 }
 
@@ -58,6 +59,8 @@ bool AdminSession::handle(int choice)
         return handleDelete();
     case 6:
         return handleChangeOwnPassword();
+    case 7:
+        return handleLogs();
     default:
         std::cout << "无效选项。\n";
         return true;
@@ -224,6 +227,97 @@ bool AdminSession::handleChangeOwnPassword()
 
     Result result = accounts_.changeOwnPassword(user_, oldPassword, newPassword);
     std::cout << (result.success ? "" : "修改失败：") << result.message << "\n";
+    return true;
+}
+
+void AdminSession::printLogRows(const std::vector<LogEntry> &rows) const
+{
+    if (rows.empty())
+    {
+        std::cout << "（没有符合条件的日志）\n";
+        return;
+    }
+
+    std::cout << padRight("时间", 21) << padRight("账号", 14)
+              << padRight("动作", 12) << padRight("对象", 18)
+              << padRight("结果", 6) << "备注\n";
+    printRule('-');
+    for (size_t i = 0; i < rows.size(); ++i)
+    {
+        const LogEntry &e = rows[i];
+        std::cout << padRight(e.time, 21) << padRight(e.username, 14)
+                  << padRight(e.action, 12) << padRight(e.target, 18)
+                  << padRight(e.result, 6) << e.detail << "\n";
+    }
+    std::cout << "共 " << rows.size() << " 条。\n";
+}
+
+bool AdminSession::handleLogs()
+{
+    int action = 0;
+    std::cout << "  1. 检索日志\n  2. 清空日志（仅管理员）\n";
+    if (!readIntInRange("请选择操作: ", 1, 2, action))
+        return true;
+    if (action == 2)
+        return handleLogClear();
+    return handleLogQuery();
+}
+
+bool AdminSession::handleLogQuery()
+{
+    LogFilter filter;
+    std::string input;
+    if (!readLine("起始日期 yyyy-MM-dd（空表示不限）: ", input))
+        return true;
+    filter.fromDate = trimText(input);
+    if (!readLine("结束日期 yyyy-MM-dd（空表示不限）: ", input))
+        return true;
+    filter.toDate = trimText(input);
+    if (!readLine("动作（如 登录/成绩修改/新建账号，空表示不限）: ", input))
+        return true;
+    filter.action = trimText(input);
+    if (!readLine("关键字（账号/对象/备注，空表示不限）: ", input))
+        return true;
+    filter.keyword = trimText(input);
+
+    std::vector<LogEntry> rows;
+    Result result = logs_.query(user_, filter, rows);
+    if (!result.success)
+    {
+        std::cout << "检索失败：" << result.message << "\n";
+        return true;
+    }
+    printLogRows(rows);
+
+    if (rows.empty())
+        return true;
+
+    int doExport = 0;
+    if (!readIntInRange("导出为 TXT？1 导出 / 0 跳过: ", 0, 1, doExport))
+        return true;
+    if (doExport != 1)
+        return true;
+
+    std::string path = LogService::exportPathFor("操作日志");
+    Result exportResult = logs_.exportRows(user_, rows, path);
+    std::cout << (exportResult.success ? "" : "导出失败：")
+              << exportResult.message << "\n";
+    return true;
+}
+
+bool AdminSession::handleLogClear()
+{
+    int confirm = 0;
+    if (!readIntInRange("确认清空全部操作日志？1 确认 / 0 取消: ", 0, 1, confirm))
+        return true;
+    if (confirm != 1)
+    {
+        std::cout << "已取消。\n";
+        return true;
+    }
+
+    Result result = logs_.clear(user_);
+    std::cout << (result.success ? "" : "清空失败：") << result.message << "\n";
     return true;
 }
 

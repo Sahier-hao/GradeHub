@@ -7,6 +7,10 @@ build/
 # 运行期生成的报表
 reports/*.html
 
+# 运行期生成的操作日志与导出文件
+logs/
+exports/
+
 # 编辑器与系统文件
 .claude/
 .vscode/

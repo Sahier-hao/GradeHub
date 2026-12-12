@@ -9,11 +9,25 @@
 namespace gradehub
 {
 
-Result AccountService::requireAdmin(const SessionUser &actor) const
+void AccountService::logEvent(const SessionUser &actor,
+                              const std::string &action,
+                              const std::string &target,
+                              const std::string &result,
+                              const std::string &detail) const
 {
-    if (!actor.isAdmin())
-        return Result::fail("越权：仅超级管理员可以管理账号");
-    return Result::ok();
+    if (logger_ == 0)
+        return;
+    logger_->record(actor.username, roleToToken(actor.role), action, target,
+                    result, detail);
+}
+
+Result AccountService::requireAdmin(const SessionUser &actor,
+                                    const std::string &action) const
+{
+    if (actor.isAdmin())
+        return Result::ok();
+    logEvent(actor, action, "-", "失败", "越权：非管理员");
+    return Result::fail("越权：仅超级管理员可以管理账号");
 }
 
 Result AccountService::commit(const std::vector<Account> &snapshot,
@@ -22,7 +36,8 @@ Result AccountService::commit(const std::vector<Account> &snapshot,
     std::string error;
     if (!repo_.save(error))
     {
-        repo_.data().accounts = snapshot; // 保存失败回滚内存，与 GradeService 一致
+        // 保存失败回滚内存，与 GradeService 的“失败不抛异常”约定一致。
+        repo_.data().accounts = snapshot;
         return Result::fail("保存失败，账号改动已回滚：" + error);
     }
     return Result::ok(okMessage);
@@ -71,7 +86,7 @@ bool AccountService::isReferenced(const Account &account,
 Result AccountService::createAccount(const SessionUser &actor,
                                      const Account &account)
 {
-    Result guard = requireAdmin(actor);
+    Result guard = requireAdmin(actor, "新建账号");
     if (!guard.success)
         return guard;
 
@@ -111,14 +126,17 @@ Result AccountService::createAccount(const SessionUser &actor,
 
     std::string message = "已新建账号：" + username + "（" +
                           roleToToken(candidate.getRole()) + "）";
-    return commit(snapshot, message);
+    Result result = commit(snapshot, message);
+    logEvent(actor, "新建账号", username, result.success ? "成功" : "失败",
+             result.success ? roleToToken(candidate.getRole()) : result.message);
+    return result;
 }
 
 Result AccountService::resetPassword(const SessionUser &actor,
                                      const std::string &username,
                                      const std::string &newPassword)
 {
-    Result guard = requireAdmin(actor);
+    Result guard = requireAdmin(actor, "重置密码");
     if (!guard.success)
         return guard;
 
@@ -131,14 +149,17 @@ Result AccountService::resetPassword(const SessionUser &actor,
 
     std::vector<Account> snapshot = repo_.data().accounts;
     target->setPassword(newPassword);
-    return commit(snapshot, "已重置密码：" + name);
+    Result result = commit(snapshot, "已重置密码：" + name);
+    logEvent(actor, "重置密码", name, result.success ? "成功" : "失败",
+             result.success ? std::string() : result.message);
+    return result;
 }
 
 Result AccountService::setAccountEnabled(const SessionUser &actor,
                                          const std::string &username,
                                          bool enabled)
 {
-    Result guard = requireAdmin(actor);
+    Result guard = requireAdmin(actor, enabled ? "启用账号" : "禁用账号");
     if (!guard.success)
         return guard;
 
@@ -157,13 +178,18 @@ Result AccountService::setAccountEnabled(const SessionUser &actor,
 
     std::vector<Account> snapshot = repo_.data().accounts;
     target->setEnabled(enabled);
-    return commit(snapshot, (enabled ? "已启用账号：" : "已禁用账号：") + name);
+    Result result =
+        commit(snapshot, (enabled ? "已启用账号：" : "已禁用账号：") + name);
+    logEvent(actor, enabled ? "启用账号" : "禁用账号", name,
+             result.success ? "成功" : "失败",
+             result.success ? std::string() : result.message);
+    return result;
 }
 
 Result AccountService::deleteAccount(const SessionUser &actor,
                                      const std::string &username)
 {
-    Result guard = requireAdmin(actor);
+    Result guard = requireAdmin(actor, "删除账号");
     if (!guard.success)
         return guard;
 
@@ -187,16 +213,22 @@ Result AccountService::deleteAccount(const SessionUser &actor,
 
     std::string reason;
     if (isReferenced(repo_.data().accounts[index], reason))
+    {
+        logEvent(actor, "删除账号", name, "失败", reason);
         return Result::fail("拒绝删除：" + reason);
+    }
 
     if (repo_.data().accounts[index].getRole() == Role::Admin &&
-        enabledAdminCount() <= 1 && repo_.data().accounts[index].getEnabled())
+        repo_.data().accounts[index].getEnabled() && enabledAdminCount() <= 1)
         return Result::fail("至少要保留一个启用的管理员账号");
 
     std::vector<Account> snapshot = repo_.data().accounts;
     repo_.data().accounts.erase(
         repo_.data().accounts.begin() + static_cast<long>(index));
-    return commit(snapshot, "已删除账号：" + name);
+    Result result = commit(snapshot, "已删除账号：" + name);
+    logEvent(actor, "删除账号", name, result.success ? "成功" : "失败",
+             result.success ? std::string() : result.message);
+    return result;
 }
 
 Result AccountService::changeOwnPassword(const SessionUser &actor,
@@ -215,7 +247,12 @@ Result AccountService::changeOwnPassword(const SessionUser &actor,
 
     std::vector<Account> snapshot = repo_.data().accounts;
     target->setPassword(newPassword);
-    return commit(snapshot, "密码已修改");
+    // 不记录密码本身，只记录“谁改了自己的密码”。
+    Result result = commit(snapshot, "密码已修改");
+    logEvent(actor, "修改密码", actor.username,
+             result.success ? "成功" : "失败",
+             result.success ? std::string() : result.message);
+    return result;
 }
 
 Result AccountService::listAccounts(const SessionUser &actor, bool filterByRole,
@@ -223,7 +260,7 @@ Result AccountService::listAccounts(const SessionUser &actor, bool filterByRole,
                                     std::vector<const Account *> &out) const
 {
     out.clear();
-    Result guard = requireAdmin(actor);
+    Result guard = requireAdmin(actor, "查看账号列表");
     if (!guard.success)
         return guard;
 

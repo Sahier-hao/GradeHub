@@ -8,6 +8,7 @@
 
 #include "../core/Repository.h"
 #include "../core/Result.h"
+#include "ILogger.h"
 
 namespace gradehub
 {
@@ -15,7 +16,8 @@ namespace gradehub
 class AuthService
 {
 public:
-    explicit AuthService(const Repository &repo) : repo_(repo) {}
+    explicit AuthService(const Repository &repo, ILogger *logger = 0)
+        : repo_(repo), logger_(logger) {}
 
     // 成功时 account 指向仓库中的账号对象；失败时 message 为统一提示。
     Result login(const std::string &username, const std::string &password,
@@ -23,6 +25,7 @@ public:
 
 private:
     const Repository &repo_;
+    ILogger *logger_;
 };
 
 } // namespace gradehub

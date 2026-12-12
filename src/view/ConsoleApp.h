@@ -10,6 +10,7 @@
 #include "../core/Repository.h"
 #include "../service/AccountService.h"
 #include "../service/AuthService.h"
+#include "../service/LogService.h"
 #include "../service/GradeService.h"
 #include "../service/RankingService.h"
 #include "../service/ReportService.h"
@@ -25,10 +26,10 @@ public:
     ConsoleApp(Repository &repo, AuthService &auth, GradeService &grades,
                RankingService &rankings, StatisticsService &stats,
                TrendService &trends, ReportService &reports,
-               AccountService &accounts)
+               AccountService &accounts, LogService &logs)
         : repo_(repo), auth_(auth), grades_(grades), rankings_(rankings),
           stats_(stats), trends_(trends), reports_(reports),
-          accounts_(accounts) {}
+          accounts_(accounts), logs_(logs) {}
 
     void run();
 
@@ -43,6 +44,7 @@ private:
     TrendService &trends_;
     ReportService &reports_;
     AccountService &accounts_;
+    LogService &logs_;
 };
 
 } // namespace gradehub

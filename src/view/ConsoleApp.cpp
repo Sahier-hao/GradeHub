@@ -64,17 +64,17 @@ void ConsoleApp::loginAndRun()
     if (user.isAdmin())
     {
         session.reset(new AdminSession(user, repo_, grades_, rankings_, stats_,
-                                       trends_, reports_, accounts_));
+                                       trends_, reports_, accounts_, logs_));
     }
     else if (user.isStudent())
     {
         session.reset(new StudentSession(user, repo_, grades_, rankings_, stats_,
-                                         trends_, reports_, accounts_));
+                                         trends_, reports_, accounts_, logs_));
     }
     else if (user.isTeacher())
     {
         session.reset(new TeacherSession(user, repo_, grades_, rankings_, stats_,
-                                         trends_, reports_, accounts_));
+                                         trends_, reports_, accounts_, logs_));
     }
     else
     {

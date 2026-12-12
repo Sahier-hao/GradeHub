@@ -14,6 +14,7 @@
 #include "../src/service/AccountService.h"
 #include "../src/service/AuthService.h"
 #include "../src/service/GradeService.h"
+#include "../src/service/LogService.h"
 #include "../src/service/RankingService.h"
 #include "../src/service/ReportService.h"
 #include "../src/service/StatisticsService.h"
@@ -666,6 +667,90 @@ int main()
     check(contains(readText(legacyDir + "/accounts.txt"),
                    "tea\t123456\tteacher\tt1\t测试老师\t1"),
           "旧账号另存后补上启用位");
+
+    // ---------- 13. （四）3 操作日志 ----------
+    const std::string logDir = root + "/logs";
+    const std::string logDataDir = root + "/logdata";
+    TextDataStore logStore(logDataDir);
+    Repository logRepo(logStore);
+    demo::seed(logRepo.data());
+    check(logRepo.save(error), "日志测试数据保存成功");
+
+    LogService logs(logDir);
+    AuthService logAuth(logRepo, &logs);
+    SessionUser logTeacher("t001", Role::Teacher, "t001", "王老师");
+    SessionUser logStudent("s20260013", Role::Student, "20260013", "学生辛");
+    SessionUser logAdmin("admin", Role::Admin, "", "系统管理员");
+
+    {
+        const Account *account = 0;
+        check(!logAuth.login("t001", "bad", account).success,
+              "错误密码登录失败");
+        check(logAuth.login("t001", "123456", account).success,
+              "教师登录成功");
+        check(logAuth.login("s20260013", "123456", account).success,
+              "学生登录成功");
+    }
+
+    std::vector<std::string> logFiles;
+    check(fileio::listFiles(logDir, ".log", logFiles, error) && logFiles.size() == 1,
+          "按日期生成单个日志文件");
+    std::string logText = logFiles.empty() ? std::string() : readText(logFiles[0]);
+    check(contains(logText, "t001") && contains(logText, "登录"),
+          "日志记录账号与动作");
+    check(!contains(logText, "123456"), "日志不记录明文密码");
+
+    GradeService logGrades(logRepo, &logs);
+    check(logGrades.setScore(logTeacher, "C2602", "E_MID", "20260013", "S_MATH",
+                             61)
+              .success,
+          "带日志的教师改分成功");
+    logText = readText(logFiles[0]);
+    check(contains(logText, "成绩修改"), "日志记录成绩修改");
+
+    std::vector<LogEntry> logRows;
+    Result logResult = logs.query(logStudent, LogFilter(), logRows);
+    bool onlyOwnLogin = logResult.success && !logRows.empty();
+    for (size_t i = 0; i < logRows.size(); ++i)
+    {
+        if (logRows[i].username != "s20260013" || logRows[i].action != "登录")
+            onlyOwnLogin = false;
+    }
+    check(onlyOwnLogin, "学生只能看到自己的登录记录");
+
+    logResult = logs.query(logTeacher, LogFilter(), logRows);
+    bool onlyOwn = logResult.success && !logRows.empty();
+    for (size_t i = 0; i < logRows.size(); ++i)
+    {
+        if (logRows[i].username != "t001")
+            onlyOwn = false;
+    }
+    check(onlyOwn, "教师只能看到自己的操作记录");
+
+    LogFilter scoreFilter;
+    scoreFilter.action = "成绩修改";
+    logResult = logs.query(logAdmin, scoreFilter, logRows);
+    check(logResult.success && logRows.size() == 1,
+          "管理员可按动作检索日志");
+
+    logResult = logs.query(logAdmin, LogFilter(), logRows);
+    check(logResult.success && logRows.size() >= 4, "管理员可检索全部日志");
+
+    const std::string logExportPath = root + "/logs-export.txt";
+    check(logs.exportRows(logAdmin, logRows, logExportPath).success &&
+              contains(readText(logExportPath), "成绩修改"),
+          "管理员可导出操作日志");
+    check(!logs.exportRows(logStudent, logRows, root + "/logs-export2.txt")
+               .success,
+          "学生不能导出操作日志");
+
+    check(!logs.clear(logTeacher).success, "教师不能清空操作日志");
+    check(logs.clear(logAdmin).success, "管理员可以清空操作日志");
+    logFiles.clear();
+    check(fileio::listFiles(logDir, ".log", logFiles, error) &&
+              logFiles.size() == 1 &&
+              contains(readText(logFiles[0]), "清空日志"),
+          "清空后只保留一条清空记录");
 
     std::cout << "\n========================================\n";
     std::cout << "验收检查：" << gChecks << " 项，失败 " << gFailures << " 项\n";

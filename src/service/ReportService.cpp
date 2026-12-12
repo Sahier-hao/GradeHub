@@ -19,8 +19,9 @@ namespace gradehub
 ReportService::ReportService(const Repository &repo,
                              const StatisticsService &stats,
                              const TrendService &trends,
-                             const std::string &reportDir)
-    : repo_(repo), stats_(stats), trends_(trends), reportDir_(reportDir)
+                             const std::string &reportDir, ILogger *logger)
+    : repo_(repo), stats_(stats), trends_(trends), reportDir_(reportDir),
+      logger_(logger)
 {
     if (reportDir_.empty())
         reportDir_ = "reports";
@@ -60,6 +61,11 @@ Result ReportService::generateDistribution(const SessionUser &user,
         return Result::fail("报表写入失败: " + error);
 
     outPath = path;
+    if (logger_ != 0)
+    {
+        logger_->record(user.username, roleToToken(user.role), "生成报表",
+                        path, "成功", "成绩分布报表");
+    }
     return Result::ok("报表已生成: " + path);
 }
 
@@ -130,6 +136,11 @@ Result ReportService::generateTrend(const SessionUser &user,
         return Result::fail("报表写入失败: " + error);
 
     outPath = path;
+    if (logger_ != 0)
+    {
+        logger_->record(user.username, roleToToken(user.role), "生成报表",
+                        path, "成功", "趋势报表");
+    }
     return Result::ok("报表已生成: " + path);
 }
 

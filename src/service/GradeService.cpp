@@ -202,6 +202,13 @@ Result GradeService::setScore(const SessionUser &user,
         }
     }
 
+    if (logger_ != 0)
+    {
+        logger_->record(user.username, roleToToken(user.role), "成绩修改",
+                        studentId + " " + student->getName(), "成功",
+                        exam->getName() + "/" + subject->getName());
+    }
+
     std::ostringstream oss;
     oss << "已保存：" << student->getName() << "（" << studentId << "）"
         << exam->getName() << " / " << subject->getName() << " = " << score;
@@ -255,6 +262,12 @@ Result GradeService::setAbsent(const SessionUser &user,
                 return Result::fail("保存失败，未标记缺考：" + error);
             }
         }
+        if (logger_ != 0)
+        {
+            logger_->record(user.username, roleToToken(user.role), "标记缺考",
+                            studentId + " " + student->getName(), "成功",
+                            subject->getName());
+        }
         return Result::ok("已标记缺考：" + student->getName() + " / " +
                           subject->getName());
     }
@@ -285,6 +298,13 @@ Result GradeService::setAbsent(const SessionUser &user,
         repo_.data().scores.insert(
             repo_.data().scores.begin() + static_cast<long>(index), snapshot);
         return Result::fail("保存失败，缺考标记未取消：" + error);
+    }
+
+    if (logger_ != 0)
+    {
+        logger_->record(user.username, roleToToken(user.role), "取消缺考",
+                        studentId + " " + student->getName(), "成功",
+                        subject->getName());
     }
 
     return Result::ok("已取消缺考，记录回到未录入状态：" +

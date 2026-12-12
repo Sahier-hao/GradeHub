@@ -8,6 +8,7 @@
 #define GRADEHUB_CORE_FILEIO_H
 
 #include <string>
+#include <vector>
 
 namespace gradehub
 {
@@ -26,6 +27,15 @@ bool readFile(const std::string &path, std::string &content, std::string &error)
 // 自动创建父目录，再写入 UTF-8 内容。
 bool writeFile(const std::string &path, const std::string &content,
                std::string &error);
+
+// 自动创建父目录，再以追加方式写入 UTF-8 内容（操作日志使用）。
+bool appendFile(const std::string &path, const std::string &content,
+                std::string &error);
+
+// 列出目录下指定后缀的文件，返回带目录的路径并按字典序排序。
+// 目录不存在时返回 true 且 out 为空，方便“还没有日志”的首次运行。
+bool listFiles(const std::string &dir, const std::string &suffix,
+               std::vector<std::string> &out, std::string &error);
 
 bool removeFile(const std::string &path);
 bool renameFile(const std::string &from, const std::string &to);

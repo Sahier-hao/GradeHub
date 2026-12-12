@@ -14,6 +14,7 @@
 #include "../core/Repository.h"
 #include "../service/AccountService.h"
 #include "../service/GradeService.h"
+#include "../service/LogService.h"
 #include "../service/RankingService.h"
 #include "../service/ReportService.h"
 #include "../service/SessionUser.h"
@@ -29,10 +30,10 @@ public:
     UserSession(const SessionUser &user, Repository &repo, GradeService &grades,
                 RankingService &rankings, StatisticsService &stats,
                 TrendService &trends, ReportService &reports,
-                AccountService &accounts)
+                AccountService &accounts, LogService &logs)
         : user_(user), repo_(repo), grades_(grades), rankings_(rankings),
           stats_(stats), trends_(trends), reports_(reports),
-          accounts_(accounts) {}
+          accounts_(accounts), logs_(logs) {}
 
     virtual ~UserSession() {}
 
@@ -64,6 +65,7 @@ protected:
     TrendService &trends_;
     ReportService &reports_;
     AccountService &accounts_;
+    LogService &logs_;
 };
 
 } // namespace gradehub

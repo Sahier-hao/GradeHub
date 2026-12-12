@@ -13,6 +13,7 @@
 
 #include "../core/Repository.h"
 #include "../core/Result.h"
+#include "ILogger.h"
 #include "SessionUser.h"
 
 namespace gradehub
@@ -21,7 +22,8 @@ namespace gradehub
 class AccountService
 {
 public:
-    explicit AccountService(Repository &repo) : repo_(repo) {}
+    explicit AccountService(Repository &repo, ILogger *logger = 0)
+        : repo_(repo), logger_(logger) {}
 
     // 新建账号：用户名唯一，角色与绑定编号必须匹配（学生绑学号、教师绑教师
     // 编号、管理员不绑定），初始密码不能为空。
@@ -48,14 +50,19 @@ public:
                         std::vector<const Account *> &out) const;
 
 private:
-    Result requireAdmin(const SessionUser &actor) const;
+    Result requireAdmin(const SessionUser &actor, const std::string &action) const;
     Result commit(const std::vector<Account> &snapshot,
                   const std::string &okMessage);
     Account *findMutable(const std::string &username);
     int enabledAdminCount() const;
     bool isReferenced(const Account &account, std::string &reason) const;
 
+    void logEvent(const SessionUser &actor, const std::string &action,
+                  const std::string &target, const std::string &result,
+                  const std::string &detail) const;
+
     Repository &repo_;
+    ILogger *logger_;
 };
 
 } // namespace gradehub
