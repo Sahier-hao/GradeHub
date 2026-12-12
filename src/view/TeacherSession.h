@@ -18,8 +18,9 @@ public:
     TeacherSession(const SessionUser &user, Repository &repo,
                    GradeService &grades, RankingService &rankings,
                    StatisticsService &stats, TrendService &trends,
-                   ReportService &reports)
-        : UserSession(user, repo, grades, rankings, stats, trends, reports) {}
+                   ReportService &reports, AccountService &accounts)
+        : UserSession(user, repo, grades, rankings, stats, trends, reports,
+                      accounts) {}
 
 protected:
     virtual std::string roleTitle() const;

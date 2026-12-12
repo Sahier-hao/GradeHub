@@ -20,6 +20,7 @@ $sources = @(
     "src/core/TextUtil.cpp",
     "src/storage/TextDataStore.cpp",
     "src/data/DemoData.cpp",
+    "src/service/AccountService.cpp",
     "src/service/AuthService.cpp",
     "src/service/GradeService.cpp",
     "src/service/RankingService.cpp",

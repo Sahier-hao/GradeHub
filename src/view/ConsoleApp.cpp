@@ -7,6 +7,7 @@
 #include <iostream>
 #include <memory>
 
+#include "AdminSession.h"
 #include "ConsoleUtil.h"
 #include "StudentSession.h"
 #include "TeacherSession.h"
@@ -22,7 +23,8 @@ void ConsoleApp::run()
         std::cout << "========== GradeHub 学生成绩管理系统 ==========\n";
         std::cout << "  1. 登录\n";
         std::cout << "  0. 退出\n";
-        std::cout << "演示账号：学生 s20260013 / 123456；教师 t001 / 123456\n";
+        std::cout << "演示账号：学生 s20260013 / 123456；教师 t001 / 123456；"
+                     "管理员 admin / 123456\n";
 
         int choice = 0;
         if (!readInt("请选择: ", choice))
@@ -58,23 +60,21 @@ void ConsoleApp::loginAndRun()
     SessionUser user(account->getUsername(), account->getRole(),
                      account->getLinkId(), account->getDisplayName());
 
+    std::unique_ptr<UserSession> session;
     if (user.isAdmin())
     {
-        std::cout << "管理员模块暂未接入，"
-                     "请使用学生或教师账号演示。\n";
-        return;
+        session.reset(new AdminSession(user, repo_, grades_, rankings_, stats_,
+                                       trends_, reports_, accounts_));
     }
-
-    std::unique_ptr<UserSession> session;
-    if (user.isStudent())
+    else if (user.isStudent())
     {
         session.reset(new StudentSession(user, repo_, grades_, rankings_, stats_,
-                                         trends_, reports_));
+                                         trends_, reports_, accounts_));
     }
     else if (user.isTeacher())
     {
         session.reset(new TeacherSession(user, repo_, grades_, rankings_, stats_,
-                                         trends_, reports_));
+                                         trends_, reports_, accounts_));
     }
     else
     {

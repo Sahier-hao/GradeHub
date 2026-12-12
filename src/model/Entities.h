@@ -201,12 +201,12 @@ private:
 class Account
 {
 public:
-    Account() : role_(Role::Student) {}
+    Account() : role_(Role::Student), enabled_(true) {}
     Account(const std::string &username, const std::string &password,
             Role role, const std::string &linkId,
-            const std::string &displayName)
+            const std::string &displayName, bool enabled = true)
         : username_(username), password_(password), role_(role),
-          linkId_(linkId), displayName_(displayName) {}
+          linkId_(linkId), displayName_(displayName), enabled_(enabled) {}
 
     const std::string &getUsername() const { return username_; }
     const std::string &getPassword() const { return password_; }
@@ -214,12 +214,18 @@ public:
     const std::string &getLinkId() const { return linkId_; }
     const std::string &getDisplayName() const { return displayName_; }
 
+    // （三）1 账号启用位：禁用后不能登录，但不删除账号，便于随时恢复。
+    bool getEnabled() const { return enabled_; }
+    void setEnabled(bool enabled) { enabled_ = enabled; }
+    void setPassword(const std::string &password) { password_ = password; }
+
 private:
     std::string username_;
     std::string password_;
     Role role_;
     std::string linkId_; // 学生账号绑定学号，教师账号绑定教师编号
     std::string displayName_;
+    bool enabled_;
 };
 
 // ---------- 一份完整数据的聚合 ----------

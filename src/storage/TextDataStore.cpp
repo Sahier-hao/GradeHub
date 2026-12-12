@@ -360,7 +360,7 @@ bool TextDataStore::loadAccounts(RepositoryData &data, std::string &error) const
         {
             std::ostringstream oss;
             oss << "accounts.txt 第 " << (i + 1)
-                << " 行字段不足（需要 账号/密码/角色/绑定编号/显示名）";
+                << " 行字段不足（需要 账号/密码/角色/绑定编号/显示名[/启用位]）";
             error = oss.str();
             return false;
         }
@@ -372,8 +372,29 @@ bool TextDataStore::loadAccounts(RepositoryData &data, std::string &error) const
             error = oss.str();
             return false;
         }
+
+        // 旧版 5 列没有启用位，读取时按“启用”处理，保证旧数据可直接升级。
+        bool enabled = true;
+        if (f.size() >= 6 && !trim(f[5]).empty())
+        {
+            std::string token = trim(f[5]);
+            if (token == "1" || token == "true" || token == "enabled" ||
+                token == "启用")
+                enabled = true;
+            else if (token == "0" || token == "false" || token == "disabled" ||
+                     token == "禁用")
+                enabled = false;
+            else
+            {
+                std::ostringstream oss;
+                oss << "accounts.txt 第 " << (i + 1) << " 行启用位非法: " << f[5];
+                error = oss.str();
+                return false;
+            }
+        }
+
         data.accounts.push_back(Account(trim(f[0]), f[1], role,
-                                        trim(f[3]), trim(f[4])));
+                                        trim(f[3]), trim(f[4]), enabled));
     }
     return true;
 }
@@ -501,13 +522,14 @@ bool TextDataStore::save(const RepositoryData &data, std::string &error)
               << safeField(join(data.exams[i].getSubjectIds(), ",")) << '\n';
 
     std::ostringstream accounts;
-    accounts << "# GradeHub accounts v1\n";
+    accounts << "# GradeHub accounts v2\n";
     for (size_t i = 0; i < data.accounts.size(); ++i)
         accounts << safeField(data.accounts[i].getUsername()) << '\t'
                  << safeField(data.accounts[i].getPassword()) << '\t'
                  << roleToToken(data.accounts[i].getRole()) << '\t'
                  << safeField(data.accounts[i].getLinkId()) << '\t'
-                 << safeField(data.accounts[i].getDisplayName()) << '\n';
+                 << safeField(data.accounts[i].getDisplayName()) << '\t'
+                 << (data.accounts[i].getEnabled() ? '1' : '0') << '\n';
 
     std::ostringstream scores;
     scores << "# GradeHub scores v1\n";

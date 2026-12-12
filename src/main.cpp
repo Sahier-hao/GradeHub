@@ -20,6 +20,7 @@
 
 #include "core/Repository.h"
 #include "data/DemoData.h"
+#include "service/AccountService.h"
 #include "service/AuthService.h"
 #include "service/GradeService.h"
 #include "service/RankingService.h"
@@ -107,7 +108,8 @@ int main(int argc, char **argv)
             return 1;
         }
         std::cout << "数据目录为空，已生成演示数据：" << dataDir << "\n";
-        std::cout << "教师账号 t001 / 123456；学生账号 s20260013 / 123456\n";
+        std::cout << "教师账号 t001 / 123456；学生账号 s20260013 / 123456；"
+                     "管理员账号 admin / 123456\n";
     }
 
     if (seedOnly)
@@ -122,10 +124,12 @@ int main(int argc, char **argv)
     StatisticsService stats(repo);
     TrendService trends(repo);
     ReportService reports(repo, stats, trends, reportDir);
+    AccountService accounts(repo);
 
     std::cout << "数据目录：" << dataDir << "    报表目录：" << reportDir << "\n";
 
-    ConsoleApp app(repo, auth, grades, rankings, stats, trends, reports);
+    ConsoleApp app(repo, auth, grades, rankings, stats, trends, reports,
+                   accounts);
     app.run();
 
     if (!repo.save(error))
