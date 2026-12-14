@@ -22,11 +22,15 @@
 #include "data/DemoData.h"
 #include "service/AccountService.h"
 #include "service/LogService.h"
+#include "service/AcademicService.h"
 #include "service/AuthService.h"
+#include "service/ExportService.h"
 #include "service/GradeService.h"
+#include "service/LoginHistoryService.h"
 #include "service/RankingService.h"
 #include "service/ReportService.h"
 #include "service/StatisticsService.h"
+#include "service/StudentService.h"
 #include "service/TrendService.h"
 #include "storage/TextDataStore.h"
 #include "view/ConsoleApp.h"
@@ -49,7 +53,8 @@ void printUsage()
     std::cout << "用法: gradehub [选项]\n"
               << "  --data-dir <目录>    数据目录，默认 data\n"
               << "  --report-dir <目录>  报表目录，默认 reports\n"
-              << "  --log-dir <目录>     操作日志目录，默认 logs\n"
+              << "  --export-dir <目录>  导出目录，默认 exports\n"
+              << "  --log-dir <目录>     操作日志与登录记录目录，默认 logs\n"
               << "  --seed-only          仅在数据为空时生成演示数据后退出\n"
               << "  --help               显示帮助\n";
 }
@@ -62,6 +67,7 @@ int main(int argc, char **argv)
 
     std::string dataDir = "data";
     std::string reportDir = "reports";
+    std::string exportDir = "exports";
     std::string logDir = "logs";
     bool seedOnly = false;
 
@@ -75,6 +81,10 @@ int main(int argc, char **argv)
         else if (arg == "--report-dir" && i + 1 < argc)
         {
             reportDir = argv[++i];
+        }
+        else if (arg == "--export-dir" && i + 1 < argc)
+        {
+            exportDir = argv[++i];
         }
         else if (arg == "--log-dir" && i + 1 < argc)
         {
@@ -106,7 +116,10 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    if (repo.data().students.empty())
+    const RepositoryData &data = repo.data();
+    if (data.students.empty() && data.classes.empty() && data.teachers.empty() &&
+        data.subjects.empty() && data.exams.empty() && data.scores.empty() &&
+        data.accounts.empty())
     {
         demo::seed(repo.data());
         if (!repo.save(error))
@@ -125,7 +138,7 @@ int main(int argc, char **argv)
         return 0;
     }
 
-    LogService logs(logDir);
+    LogService logs(logDir, exportDir);
     AuthService auth(repo, &logs);
     GradeService grades(repo, &logs);
     RankingService rankings(repo);
@@ -133,12 +146,17 @@ int main(int argc, char **argv)
     TrendService trends(repo);
     ReportService reports(repo, stats, trends, reportDir, &logs);
     AccountService accounts(repo, &logs);
+    StudentService students(repo);
+    AcademicService academics(repo, rankings);
+    ExportService exports(repo, rankings, stats, trends, exportDir);
+    LoginHistoryService loginHistory(logDir);
 
     std::cout << "数据目录：" << dataDir << "    报表目录：" << reportDir
-              << "    日志目录：" << logDir << "\n";
+              << "    导出目录：" << exportDir << "    日志目录：" << logDir
+              << "\n";
 
-    ConsoleApp app(repo, auth, grades, rankings, stats, trends, reports,
-                   accounts, logs);
+    ConsoleApp app(repo, auth, grades, rankings, stats, trends, reports, students,
+                   academics, exports, loginHistory, accounts, logs);
     app.run();
 
     if (!repo.save(error))

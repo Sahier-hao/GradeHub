@@ -6,6 +6,8 @@ build/
 
 # 运行期生成的报表
 reports/*.html
+exports/*.txt
+logs/*.txt
 
 # 运行期生成的操作日志与导出文件
 logs/

@@ -8,8 +8,11 @@
 #define GRADEHUB_VIEW_CONSOLEUTIL_H
 
 #include <string>
+#include <vector>
 
+#include "../service/AcademicService.h"
 #include "../service/GradeService.h"
+#include "../service/LoginHistoryService.h"
 #include "../service/RankingService.h"
 #include "../service/StatisticsService.h"
 #include "../service/TrendService.h"
@@ -36,6 +39,12 @@ void printStatistics(const SubjectStatistics &stats);
 void printStudentTrend(const StudentTrend &trend);
 void printClassTrend(const ClassTrend &trend);
 void printProgressBoard(const ProgressBoard &board);
+void printStudentProfile(const Student &student, const ClassGroup &cls);
+void printStudentList(const std::vector<const Student *> &students,
+                      const std::string &title);
+void printAcademicOverview(const AcademicOverview &overview);
+void printAssessmentBoard(const AssessmentBoard &board);
+void printLoginHistory(const std::vector<LoginHistoryEntry> &entries);
 
 } // namespace gradehub
 

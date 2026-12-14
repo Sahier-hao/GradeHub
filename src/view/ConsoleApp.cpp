@@ -61,20 +61,30 @@ void ConsoleApp::loginAndRun()
                      account->getLinkId(), account->getDisplayName());
 
     std::unique_ptr<UserSession> session;
+    Result historyResult = loginHistory_.recordLogin(user);
+    if (!historyResult.success)
+        std::cout << "提示：登录记录写入失败：" << historyResult.message << "\n";
+
     if (user.isAdmin())
     {
         session.reset(new AdminSession(user, repo_, grades_, rankings_, stats_,
-                                       trends_, reports_, accounts_, logs_));
+                                       trends_, reports_, auth_, students_,
+                                       academics_, exports_, loginHistory_,
+                                         accounts_, logs_));
     }
     else if (user.isStudent())
     {
         session.reset(new StudentSession(user, repo_, grades_, rankings_, stats_,
-                                         trends_, reports_, accounts_, logs_));
+                                         trends_, reports_, auth_, students_,
+                                         academics_, exports_, loginHistory_,
+                                         accounts_, logs_));
     }
     else if (user.isTeacher())
     {
         session.reset(new TeacherSession(user, repo_, grades_, rankings_, stats_,
-                                         trends_, reports_, accounts_, logs_));
+                                         trends_, reports_, auth_, students_,
+                                         academics_, exports_, loginHistory_,
+                                         accounts_, logs_));
     }
     else
     {

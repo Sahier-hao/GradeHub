@@ -7,6 +7,7 @@
 #include "TextDataStore.h"
 
 #include "../core/FileIO.h"
+#include "../core/TextUtil.h"
 #include <sstream>
 
 namespace gradehub
@@ -478,7 +479,7 @@ bool TextDataStore::save(const RepositoryData &data, std::string &error)
         return false;
 
     std::ostringstream classes;
-    classes << "# GradeHub classes v1\n";
+    classes << utf8Bom() << "# GradeHub classes v1\n";
     for (size_t i = 0; i < data.classes.size(); ++i)
         classes << safeField(data.classes[i].getId()) << '\t'
                 << safeField(data.classes[i].getName()) << '\t'
@@ -486,7 +487,7 @@ bool TextDataStore::save(const RepositoryData &data, std::string &error)
                 << safeField(data.classes[i].getHeadTeacherId()) << '\n';
 
     std::ostringstream students;
-    students << "# GradeHub students v1\n";
+    students << utf8Bom() << "# GradeHub students v1\n";
     for (size_t i = 0; i < data.students.size(); ++i)
         students << safeField(data.students[i].getId()) << '\t'
                  << safeField(data.students[i].getName()) << '\t'
@@ -496,7 +497,7 @@ bool TextDataStore::save(const RepositoryData &data, std::string &error)
                  << safeField(data.students[i].getPhone()) << '\n';
 
     std::ostringstream teachers;
-    teachers << "# GradeHub teachers v1\n";
+    teachers << utf8Bom() << "# GradeHub teachers v1\n";
     for (size_t i = 0; i < data.teachers.size(); ++i)
     {
         std::vector<std::string> classIds = data.teachers[i].getClassIds();
@@ -506,7 +507,7 @@ bool TextDataStore::save(const RepositoryData &data, std::string &error)
     }
 
     std::ostringstream subjects;
-    subjects << "# GradeHub subjects v1\n";
+    subjects << utf8Bom() << "# GradeHub subjects v1\n";
     for (size_t i = 0; i < data.subjects.size(); ++i)
         subjects << safeField(data.subjects[i].getId()) << '\t'
                  << safeField(data.subjects[i].getName()) << '\t'
@@ -514,7 +515,7 @@ bool TextDataStore::save(const RepositoryData &data, std::string &error)
                  << data.subjects[i].getPassMark() << '\n';
 
     std::ostringstream exams;
-    exams << "# GradeHub exams v1\n";
+    exams << utf8Bom() << "# GradeHub exams v1\n";
     for (size_t i = 0; i < data.exams.size(); ++i)
         exams << safeField(data.exams[i].getId()) << '\t'
               << safeField(data.exams[i].getName()) << '\t'
@@ -522,7 +523,7 @@ bool TextDataStore::save(const RepositoryData &data, std::string &error)
               << safeField(join(data.exams[i].getSubjectIds(), ",")) << '\n';
 
     std::ostringstream accounts;
-    accounts << "# GradeHub accounts v2\n";
+    accounts << utf8Bom() << "# GradeHub accounts v2\n";
     for (size_t i = 0; i < data.accounts.size(); ++i)
         accounts << safeField(data.accounts[i].getUsername()) << '\t'
                  << safeField(data.accounts[i].getPassword()) << '\t'
@@ -532,7 +533,7 @@ bool TextDataStore::save(const RepositoryData &data, std::string &error)
                  << (data.accounts[i].getEnabled() ? '1' : '0') << '\n';
 
     std::ostringstream scores;
-    scores << "# GradeHub scores v1\n";
+    scores << utf8Bom() << "# GradeHub scores v1\n";
     for (size_t i = 0; i < data.scores.size(); ++i)
         scores << safeField(data.scores[i].getStudentId()) << '\t'
                << safeField(data.scores[i].getExamId()) << '\t'

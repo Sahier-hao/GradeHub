@@ -101,6 +101,14 @@ const Account *Repository::findAccount(const std::string &username) const
     return 0;
 }
 
+Account *Repository::findAccount(const std::string &username)
+{
+    for (size_t i = 0; i < data_.accounts.size(); ++i)
+        if (data_.accounts[i].getUsername() == username)
+            return &data_.accounts[i];
+    return 0;
+}
+
 const ScoreRecord *Repository::findScore(const std::string &studentId,
                                          const std::string &examId,
                                          const std::string &subjectId) const

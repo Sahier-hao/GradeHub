@@ -240,8 +240,8 @@ Result AccountService::changeOwnPassword(const SessionUser &actor,
         return Result::fail("账号不存在：" + actor.username);
     if (target->getPassword() != oldPassword)
         return Result::fail("原密码错误");
-    if (newPassword.empty())
-        return Result::fail("新密码不能为空");
+    if (newPassword.size() < 6 || newPassword.size() > 20)
+        return Result::fail("新密码长度必须为 6-20 个字符");
     if (newPassword == oldPassword)
         return Result::fail("新密码不能与原密码相同");
 

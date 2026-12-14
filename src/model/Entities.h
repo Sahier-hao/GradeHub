@@ -218,6 +218,10 @@ public:
     bool getEnabled() const { return enabled_; }
     void setEnabled(bool enabled) { enabled_ = enabled; }
     void setPassword(const std::string &password) { password_ = password; }
+    void setDisplayName(const std::string &displayName)
+    {
+        displayName_ = displayName;
+    }
 
 private:
     std::string username_;

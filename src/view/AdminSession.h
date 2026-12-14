@@ -17,13 +17,7 @@ namespace gradehub
 class AdminSession : public UserSession
 {
 public:
-    AdminSession(const SessionUser &user, Repository &repo,
-                 GradeService &grades, RankingService &rankings,
-                 StatisticsService &stats, TrendService &trends,
-                 ReportService &reports, AccountService &accounts,
-                 LogService &logs)
-        : UserSession(user, repo, grades, rankings, stats, trends, reports,
-                      accounts, logs) {}
+    using UserSession::UserSession;
 
 protected:
     virtual std::string roleTitle() const;

@@ -40,7 +40,8 @@ struct LogFilter
 class LogService : public ILogger
 {
 public:
-    explicit LogService(const std::string &logDir) : logDir_(logDir) {}
+    explicit LogService(const std::string &logDir, const std::string &exportDir = "exports")
+        : logDir_(logDir), exportDir_(exportDir) {}
 
     // 追加写一条日志。日志失败不影响主流程，失败原因记在 lastError()。
     virtual void record(const std::string &username, const std::string &role,
@@ -64,7 +65,7 @@ public:
     std::string lastError() const { return lastError_; }
 
     // 供界面层生成“按时间戳分类存储”的导出文件名。
-    static std::string exportPathFor(const std::string &type);
+    std::string exportPathFor(const std::string &type) const;
 
 private:
     bool append(const LogEntry &entry, std::string &error) const;
@@ -73,6 +74,7 @@ private:
     static std::string sanitize(const std::string &text);
 
     std::string logDir_;
+    std::string exportDir_;
     mutable std::string lastError_;
 };
 

@@ -1,7 +1,7 @@
 # GradeHub · 学生成绩管理系统
 
 面向对象程序设计（C++）课程项目。系统按学生、教师、超级管理员三类角色组织业务，
-采用标准 C++11 控制台界面，数据以 UTF-8 文本文件持久化，统计图表由程序生成离线 HTML
+采用标准 C++11 控制台界面，数据以带 BOM 的 UTF-8 文本文件持久化，统计图表由程序生成离线 HTML
 （内嵌 SVG），不依赖数据库、浏览器联网或第三方图形库。
 
 ## 作者
@@ -20,16 +20,27 @@ Sahier-hao · 2987966997@qq.com
 | （二）5 | 班级单科平均、最高、最低、及格率、五档分布 | 教师菜单 3 |
 | （四）2 | 离线 HTML 饼图 + 分数段柱状图 + 统计数字 | 教师菜单 4 |
 | （五）1 | 个人/班级趋势、两次考试进步榜、趋势 HTML | 教师菜单 5 |
-| （三）1 | 管理员批量新增/删除/禁用账号、重置密码、修改本人密码 | 管理员菜单 2–6 |
+| （三）1 | 管理员新增/删除/禁用账号、重置密码、修改本人密码 | 管理员菜单 2–6 |
 | （三）2 | 三类角色权限固化：管理员入口、服务层越权拦截、禁用账号拒登 | 登录角色分发 |
-| （四）3 | 操作日志：登录/成绩/账号/报表/导出全程留痕，按角色检索、导出、权限化清空 | 管理员菜单 7 |
+| （四）3 | 操作日志：登录/成绩/账号/报表/日志导出留痕，按角色检索、导出、权限化清空 | 管理员菜单 7 |
 
-学生信息编辑、批量导入导出、操作日志、多班级横向对比不在本次范围内；本分支
-在 `docs/接口契约.md` 中写明了对接方式和待接接口。
+徐卓航分工的以下八项已接入：
+
+| 分工 | 功能 | 入口 |
+| --- | --- | --- |
+| （一）1 | 学生查看个人登录记录、修改本人密码 | 学生菜单 6 / 7 |
+| （一）2 | 学生查看个人备案信息，只读 | 学生菜单 3 |
+| （一）4 | 学生查看个人绩点、总分/平均分排名、单科排名 | 学生菜单 4 |
+| （一）5 | 学生导出全部成绩或筛选单科成绩 | 学生菜单 5 |
+| （二）1 | 教师修改本人密码 | 教师菜单 10 |
+| （二）2 | 教师查看、模糊检索、编辑所辖班级学生信息 | 教师菜单 7 |
+| （二）6 | 教师批量导出学生信息、全科成绩、排名和统计报表 | 教师菜单 8 |
+| （五）2 | 按绩点、挂科数、班级排名生成预警和奖学金建议 | 教师菜单 9 |
+
 
 ## 编译与运行
 
-要求 MinGW-w64 `g++` 在 `PATH` 中（本机为 8.1.0）。
+要求支持 C++11 的 MinGW-w64 `g++` 在 `PATH` 中。
 
 ```powershell
 cd <仓库根目录>
@@ -40,7 +51,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 # 运行（使用仓库内 data/ 与 reports/）
 powershell -ExecutionPolicy Bypass -File scripts\run.ps1
 
-# 验收测试（163 项）
+# 验收测试（204 项）
 powershell -ExecutionPolicy Bypass -File scripts\test.ps1
 
 # 自动演示（使用 build/demo-run/，不改 data/）
@@ -58,6 +69,8 @@ build\gradehub.exe --seed-only --data-dir data --report-dir reports
 ```text
 --data-dir <目录>     数据目录，默认 data
 --report-dir <目录>   报表目录，默认 reports
+--export-dir <目录>   导出目录，默认 exports
+--log-dir <目录>      操作日志与登录记录目录，默认 logs
 --seed-only           数据为空时生成演示数据后退出
 --help                帮助
 ```
@@ -96,19 +109,21 @@ build\gradehub.exe --seed-only --data-dir data --report-dir reports
 ## 目录结构
 
 ```text
-data/              演示与运行数据（UTF-8 制表符分隔文本）
+data/              演示与运行数据（带 BOM 的 UTF-8 制表符分隔文本）
 docs/              接口契约、实验复用、验收记录、演示步骤、报告、样例
 scripts/           编译、运行、测试、演示脚本
 src/
   core/            Result、Repository、FileIO、TextUtil
   model/           Student/ClassGroup/Teacher/Subject/Exam/ScoreRecord/Account
   storage/         IDataStore、TextDataStore
-  service/         Auth/Account/Grade/Ranking/Statistics/Trend/Report
-  view/            ConsoleApp、UserSession、StudentSession、TeacherSession
+  service/         Auth/Account/Log/Grade/Ranking/Statistics/Trend/Report/Student/
+                   Academic/Export/LoginHistory
+  view/            ConsoleApp、UserSession、StudentSession、TeacherSession、AdminSession
   data/            DemoData
-tests/             acceptance.cpp（120 项检查）
-logs/              按天生成的操作日志（默认不提交）
+tests/             acceptance.cpp（204 项检查）
+logs/              操作日志和个人登录记录（分别保存）
 reports/           运行期生成的 HTML（默认不提交）
+exports/           学生/教师导出的带 BOM UTF-8 TXT（默认不提交）
 build/             编译产物与临时测试数据（不提交）
 ```
 
@@ -121,12 +136,18 @@ build/             编译产物与临时测试数据（不提交）
 4. **排名不移动原表**：排名只排序下标，原始学生/成绩顺序不变；升序只反转展示，名次固定。
 5. **持久化可往返**：`scores.txt` 新格式 5 列，旧格式 4 列按正常成绩兼容读取。
 6. **报表可回看**：HTML 内嵌 SVG，文件名带班级/考试/科目/时间戳，同秒追加序号。
+7. **学业口径统一**：4.0 制分段绩点为 `90-100=4.0、80-89=3.0、70-79=2.0、
+   60-69=1.0、低于及格线=0.0`；缺考/未录入不参与评定并单列。
+8. **导出复用统计服务**：学生个人报表和教师班级报表直接调用排名、统计、趋势服务，
+   不在导出层复制另一套计算公式。
+9. **Windows 文本编码稳定**：数据、导出、登录记录和演示输出统一写 UTF-8 BOM；
+   加载时自动剥离 BOM，并继续兼容旧的无 BOM UTF-8 文件。
 
 ## 文档
 
 - `docs/接口契约.md`：组内公共接口、文件格式、权限矩阵、待联调接口。
 - `docs/实验复用说明.md`：原实验文件/函数 → 新代码位置、保留/修改/原因/验证。
-- `docs/验收记录.md`：163 项测试、功能验收表、实际数字。
+- `docs/验收记录.md`：204 项测试、功能验收表、实际数字。
 - `docs/演示步骤.md`：账号、菜单路径、预期结果。
 - `docs/实验来源与Agent改造说明.md`：原实验人工版/AI 版路径、哈希与 Agent 改造标注。
 - `docs/综合实践报告.md` / `.docx`：按报告模板整理的个人部分。
@@ -134,14 +155,16 @@ build/             编译产物与临时测试数据（不提交）
 
 ## 分支与合并
 
-- `main`：组内稳定基线（当前为仓库初始化提交）。
+- `main`：组内主分支。
 - `feature/gradebook-six-features`：六项功能、测试、文档。
 - 合并方式：功能分支通过 Pull Request 合入 `main`，至少经过一次代码审核。
 
 ## 已知限制
 
-- 学生信息管理、批量导入导出、多班级横向对比仍未接入。
-- 操作日志只在管理员菜单有界面入口；学生/教师的“我的登录记录”入口留给对应分工接入。
+- 批量成绩导入、多班级横向对比尚未接入。
+- 管理员清空操作日志时保留个人登录记录。
 - 文本存储未做并发文件锁，演示时只运行一个写进程。
 - 演示密码为明文，正式环境需改为哈希。
 - 报表是静态快照，不随数据变化自动刷新；需要最新结果时重新生成。
+- 学业预警和奖学金为课程项目规则，不等同于学校正式评奖办法；正式使用前应由教务人员
+  替换阈值并完成审批。

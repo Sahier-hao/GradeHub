@@ -36,6 +36,7 @@ public:
 
     Student *findStudent(const std::string &id);
     Teacher *findTeacher(const std::string &id);
+    Account *findAccount(const std::string &username);
 
     const ScoreRecord *findScore(const std::string &studentId,
                                  const std::string &examId,

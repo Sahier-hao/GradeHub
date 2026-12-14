@@ -77,14 +77,14 @@ std::string LogService::sanitize(const std::string &text)
     return out;
 }
 
-std::string LogService::exportPathFor(const std::string &type)
+std::string LogService::exportPathFor(const std::string &type) const
 {
     std::time_t now = std::time(0);
     std::tm *local = std::localtime(&now);
     char stamp[32] = {0};
     if (local != 0)
         std::strftime(stamp, sizeof(stamp), "%Y%m%d_%H%M%S", local);
-    return "exports/" + type + "_" + std::string(stamp) + ".txt";
+    return exportDir_ + "/" + type + "_" + std::string(stamp) + ".txt";
 }
 
 bool LogService::append(const LogEntry &entry, std::string &error) const
@@ -202,7 +202,7 @@ Result LogService::exportRows(const SessionUser &actor,
     }
 
     std::ostringstream oss;
-    oss << "时间\t账号\t角色\t动作\t对象\t结果\t备注\n";
+    oss << "\xEF\xBB\xBF" << "时间\t账号\t角色\t动作\t对象\t结果\t备注\n";
     for (size_t i = 0; i < rows.size(); ++i)
     {
         oss << rows[i].time << '\t' << rows[i].username << '\t' << rows[i].role

@@ -298,7 +298,7 @@ bool AdminSession::handleLogQuery()
     if (doExport != 1)
         return true;
 
-    std::string path = LogService::exportPathFor("操作日志");
+    std::string path = logs_.exportPathFor("操作日志");
     Result exportResult = logs_.exportRows(user_, rows, path);
     std::cout << (exportResult.success ? "" : "导出失败：")
               << exportResult.message << "\n";

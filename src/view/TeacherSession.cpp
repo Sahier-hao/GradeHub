@@ -25,6 +25,10 @@ void TeacherSession::printMenu() const
     std::cout << "  4. 生成可视化报表（饼图 + 分数段柱状图）\n";
     std::cout << "  5. 趋势与进步榜（个人 / 班级 / 两次考试对比）\n";
     std::cout << "  6. 标记 / 取消缺考\n";
+    std::cout << "  7. 学生信息查询 / 检索 / 编辑\n";
+    std::cout << "  8. 批量导出班级数据\n";
+    std::cout << "  9. 学业预警与奖学金建议\n";
+    std::cout << " 10. 修改登录密码\n";
     std::cout << "  0. 退出登录\n";
 }
 
@@ -44,6 +48,14 @@ bool TeacherSession::handle(int choice)
         return handleTrends();
     case 6:
         return handleAbsence();
+    case 7:
+        return handleStudentManagement();
+    case 8:
+        return handleExports();
+    case 9:
+        return handleAssessments();
+    case 10:
+        return handlePasswordChange();
     default:
         std::cout << "无效选项。\n";
         return true;
@@ -345,6 +357,147 @@ bool TeacherSession::handleAbsence()
         std::cout << "操作失败：" << result.message << "\n";
     else
         std::cout << result.message << "\n";
+    return true;
+}
+
+bool TeacherSession::handleStudentManagement()
+{
+    std::string classId;
+    if (!chooseClass(classId))
+        return true;
+
+    std::string keyword;
+    if (!readLine("检索关键字（学号/姓名/性别/电话，直接回车列出全部）: ",
+                  keyword))
+        return false;
+
+    std::vector<const Student *> matches;
+    Result searched = students_.searchStudents(user_, classId, keyword, matches);
+    if (!searched.success)
+    {
+        std::cout << "检索失败：" << searched.message << "\n";
+        return true;
+    }
+    printStudentList(matches, "学生检索结果");
+    if (matches.empty())
+        return true;
+
+    std::string studentId;
+    if (!chooseStudent(classId, studentId))
+        return true;
+    const Student *current = repo_.findStudent(studentId);
+    if (current == 0)
+        return true;
+
+    std::cout << "\n当前信息：\n"
+              << "学号：" << current->getId() << "（不可修改）\n"
+              << "姓名：" << current->getName() << "\n"
+              << "性别：" << current->getGender() << "\n"
+              << "年级：" << current->getGrade() << "（随班级备案）\n"
+              << "班级：" << repo_.findClass(classId)->getName()
+              << "（不可在此迁移）\n"
+              << "联系方式：" << current->getPhone() << "\n";
+
+    std::string name, gender, phone;
+    if (!readLine("新姓名（直接回车保持不变）: ", name))
+        return false;
+    if (!readLine("新性别（男/女/其他，直接回车保持不变）: ", gender))
+        return false;
+    if (!readLine("新联系方式（直接回车保持不变）: ", phone))
+        return false;
+    if (trimText(name).empty())
+        name = current->getName();
+    if (trimText(gender).empty())
+        gender = current->getGender();
+    if (trimText(phone).empty())
+        phone = current->getPhone();
+
+    Student updated(current->getId(), name, gender, current->getGrade(),
+                    current->getClassId(), phone);
+    Result result = students_.updateStudent(user_, updated);
+    if (!result.success)
+        std::cout << "修改失败：" << result.message << "\n";
+    else
+        std::cout << result.message << "\n";
+    return true;
+}
+
+bool TeacherSession::handleExports()
+{
+    std::string classId;
+    if (!chooseClass(classId))
+        return true;
+
+    std::cout << "\n导出内容：\n"
+              << "  1. 班级学生信息\n"
+              << "  2. 全科成绩单\n"
+              << "  3. 排名表\n"
+              << "  4. 统计报表\n"
+              << "  0. 返回\n";
+    int choice = 0;
+    if (!readIntInRange("请选择: ", 0, 4, choice))
+        return false;
+    if (choice == 0)
+        return true;
+
+    std::string examId, path;
+    if (choice >= 2 && !chooseExam(examId))
+        return true;
+
+    Result result = Result::fail("未选择导出类型");
+    if (choice == 1)
+        result = exports_.exportClassStudents(user_, classId, path);
+    else if (choice == 2)
+        result = exports_.exportClassGrades(user_, classId, examId, path);
+    else if (choice == 3)
+        result = exports_.exportClassRankings(user_, classId, examId, path);
+    else
+        result = exports_.exportClassStatistics(user_, classId, examId, path);
+
+    if (!result.success)
+        std::cout << "导出失败：" << result.message << "\n";
+    else
+        std::cout << result.message << "\n";
+    return true;
+}
+
+bool TeacherSession::handleAssessments()
+{
+    std::string classId, examId;
+    if (!chooseClass(classId))
+        return true;
+    if (!chooseExam(examId))
+        return true;
+
+    AssessmentBoard board;
+    Result result = academics_.assessClass(user_, classId, examId, board);
+    if (!result.success)
+    {
+        std::cout << "学业评定失败：" << result.message << "\n";
+        return true;
+    }
+    printAssessmentBoard(board);
+    return true;
+}
+
+bool TeacherSession::handlePasswordChange() const
+{
+    std::string oldPassword, newPassword, confirmed;
+    if (!readLine("原密码: ", oldPassword))
+        return false;
+    if (!readLine("新密码（6-20 个字符）: ", newPassword))
+        return false;
+    if (!readLine("再次输入新密码: ", confirmed))
+        return false;
+    if (newPassword != confirmed)
+    {
+        std::cout << "两次输入的新密码不一致。\n";
+        return true;
+    }
+
+    Result result = auth_.changePassword(user_, oldPassword, newPassword);
+    std::cout << (result.success ? "修改成功：" : "修改失败：")
+              << result.message << "\n";
     return true;
 }
 
