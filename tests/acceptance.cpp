@@ -15,6 +15,8 @@
 #include "../src/service/AccountService.h"
 #include "../src/service/AcademicService.h"
 #include "../src/service/AuthService.h"
+#include "../src/service/CompareService.h"
+#include "../src/service/DataAdminService.h"
 #include "../src/service/ExportService.h"
 #include "../src/service/GradeService.h"
 #include "../src/service/LogService.h"
@@ -934,6 +936,162 @@ int main()
               logFiles.size() == 1 &&
               contains(readText(logFiles[0]), "清空日志"),
           "清空后只保留一条清空记录");
+
+    // ---------- 14. （三）3 全量数据管理与（五）3 多班级横向对比 ----------
+    const std::string dataAdminDir = root + "/dataadmin";
+    TextDataStore dataAdminStore(dataAdminDir);
+    Repository dataAdminRepo(dataAdminStore);
+    demo::seed(dataAdminRepo.data());
+    check(dataAdminRepo.save(error), "数据管理测试数据保存成功");
+
+    SessionUser dataAdminUser("admin", Role::Admin, "", "系统管理员");
+    DataAdminService dataAdmin(dataAdminRepo);
+
+    check(!dataAdmin.addClass(teacher, ClassGroup("C2603", "软件2603", 2026, ""))
+               .success,
+          "教师不能新增班级（服务层越权拦截）");
+    check(!dataAdmin.removeClass(student, "C2601").success, "学生不能删除班级");
+
+    check(dataAdmin.addClass(dataAdminUser,
+                             ClassGroup("C2603", "软件2603", 2026, ""))
+              .success,
+          "管理员可以新增班级");
+    check(dataAdmin.updateClass(dataAdminUser,
+                                ClassGroup("C2603", "软件2603", 2026, "t002"))
+              .success,
+          "管理员可以修改班级");
+    check(!dataAdmin.removeClass(dataAdminUser, "C2601").success,
+          "仍有学生的班级不能删除");
+    check(dataAdmin.removeClass(dataAdminUser, "C2603").success,
+          "空班级可以删除");
+
+    check(dataAdmin.addStudent(dataAdminUser,
+                               Student("20260099", "学生测试", "男", 2026, "C2601",
+                                       "13800000099"))
+              .success,
+          "管理员可以新增学生");
+    check(!dataAdmin.addStudent(dataAdminUser,
+                                Student("20260099", "学生测试", "男", 2026, "C2601",
+                                        "13800000099"))
+               .success,
+          "重复学号被拒绝");
+    check(!dataAdmin.addStudent(dataAdminUser,
+                                Student("20260098", "班级不存在", "男", 2026, "C9999",
+                                        "13800000098"))
+               .success,
+          "班级不存在时新增学生被拒绝");
+    check(dataAdmin.updateStudent(dataAdminUser,
+                                  Student("20260099", "学生改名", "女", 2026,
+                                          "C2601", "13800000099"))
+              .success,
+          "管理员可以修改学生信息");
+    check(!dataAdmin.removeStudent(dataAdminUser, "20260001").success,
+          "仍有成绩的学生不能删除");
+    check(!dataAdmin.removeStudent(dataAdminUser, "20260097").success,
+          "学生不存在时删除被拒绝");
+    check(dataAdmin.removeStudent(dataAdminUser, "20260099").success,
+          "无成绩无账号的学生可以删除");
+
+    check(dataAdmin.addSubject(dataAdminUser, Subject("S_PHY", "物理", 100, 60))
+              .success,
+          "管理员可以新增科目");
+    check(!dataAdmin.addSubject(dataAdminUser, Subject("S_PHY", "物理", 100, 60))
+               .success,
+          "重复科目编号被拒绝");
+    check(!dataAdmin.removeSubject(dataAdminUser, "S_MATH").success,
+          "被考试引用的科目不能删除");
+    check(!dataAdmin.updateSubject(dataAdminUser, Subject("S_MATH", "数学", 80, 60))
+               .success,
+          "新满分低于已有成绩时拒绝修改科目");
+    check(dataAdmin.updateSubject(dataAdminUser, Subject("S_PHY", "物理", 50, 30))
+              .success,
+          "管理员可以修改科目");
+    check(dataAdmin.removeSubject(dataAdminUser, "S_PHY").success,
+          "未被引用的科目可以删除");
+
+    check(dataAdmin.addExam(dataAdminUser, Exam("E_QUIZ", "小测", "2026-12-01",
+                                                std::vector<std::string>(1, "S_MATH")))
+              .success,
+          "管理员可以新增考试");
+    check(!dataAdmin.addExam(dataAdminUser,
+                             Exam("E_BAD", "坏考试", "2026-12-02",
+                                  std::vector<std::string>(1, "S_NONE")))
+               .success,
+          "考试包含不存在的科目时被拒绝");
+    check(!dataAdmin.removeExam(dataAdminUser, "E_MID").success,
+          "仍有成绩的考试不能删除");
+    check(dataAdmin.removeExam(dataAdminUser, "E_QUIZ").success,
+          "无成绩的考试可以删除");
+
+    {
+        FlakyStore dataAdminFlaky(dataAdminDir);
+        Repository flakyRepo(dataAdminFlaky);
+        check(flakyRepo.load(error), "数据管理回滚测试加载成功");
+        DataAdminService flakyData(flakyRepo);
+        size_t before = flakyRepo.data().classes.size();
+        dataAdminFlaky.failNextSave();
+        Result rollback = flakyData.addClass(
+            dataAdminUser, ClassGroup("C2609", "回滚班", 2026, ""));
+        check(!rollback.success && contains(rollback.message, "回滚") &&
+                  flakyRepo.data().classes.size() == before,
+              "保存失败时班级改动回滚");
+    }
+
+    StatisticsService dataAdminStats(dataAdminRepo);
+    CompareService compare(dataAdminRepo, dataAdminStats);
+    std::vector<ClassCompareRow> compareRows;
+    Result compareResult = compare.compareClasses(
+        dataAdminUser, "E_MID", "S_MATH", std::vector<std::string>(),
+        compareRows);
+    check(compareResult.success && compareRows.size() == 2,
+          "管理员可以横向对比全部班级");
+    check(compareRows[0].classId == "C2601",
+          "对比结果按平均分降序（软件2601 在前）");
+
+    SubjectStatistics singleStats;
+    check(dataAdminStats.compute(dataAdminUser, "C2601", "E_MID", "S_MATH",
+                                 singleStats)
+              .success,
+          "单班统计可用于核对对比口径");
+    checkNear(compareRows[0].average, singleStats.average, 1e-9,
+              "对比的平均分与单班统计一致");
+    checkNear(compareRows[0].excellentRate, 0.2, 1e-9,
+              "优秀率由 90-100 档派生（软件2601 数学 1/5）");
+
+    compareResult = compare.compareClasses(teacher, "E_MID", "S_MATH",
+                                           std::vector<std::string>(1, "C2602"),
+                                           compareRows);
+    check(compareResult.success && compareRows.size() == 1,
+          "教师可以对比自己任教的班级");
+    compareResult = compare.compareClasses(teacher2, "E_MID", "S_MATH",
+                                           std::vector<std::string>(1, "C2602"),
+                                           compareRows);
+    check(!compareResult.success && contains(compareResult.message, "越权"),
+          "教师不能对比未任教的班级");
+    compareResult = compare.compareClasses(student, "E_MID", "S_MATH",
+                                           std::vector<std::string>(),
+                                           compareRows);
+    check(!compareResult.success, "学生不能做班级横向对比");
+    compareResult = compare.compareClasses(dataAdminUser, "E_MID", "S_NONE",
+                                           std::vector<std::string>(),
+                                           compareRows);
+    check(!compareResult.success, "不存在的科目被拒绝");
+
+    check(dataAdmin.addSubject(dataAdminUser, Subject("S_X", "临时科目", 100, 60))
+              .success &&
+              dataAdmin.addExam(dataAdminUser,
+                                Exam("E_X", "临时考试", "2026-12-02",
+                                     std::vector<std::string>(1, "S_X")))
+                  .success,
+          "临时科目与考试可用于可比性校验");
+    compareResult = compare.compareClasses(dataAdminUser, "E_X", "S_MATH",
+                                           std::vector<std::string>(),
+                                           compareRows);
+    check(!compareResult.success && contains(compareResult.message, "不属于"),
+          "科目不属于所选考试时拒绝对比");
+    check(dataAdmin.removeExam(dataAdminUser, "E_X").success &&
+              dataAdmin.removeSubject(dataAdminUser, "S_X").success,
+          "临时科目与考试清理成功");
 
     std::cout << "\n========================================\n";
     std::cout << "验收检查：" << gChecks << " 项，失败 " << gFailures << " 项\n";
