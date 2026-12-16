@@ -1,0 +1,84 @@
+// ============================================================
+//  ScreenService.h
+//  说明：（五）4 多条件组合筛选。按班级、考试、科目、分数段、关键字、状态
+//        组合过滤成绩记录，并支持多列稳定排序（只排结果下标，不改原数据）。
+// ============================================================
+
+#ifndef GRADEHUB_SERVICE_SCREENSERVICE_H
+#define GRADEHUB_SERVICE_SCREENSERVICE_H
+
+#include <string>
+#include <vector>
+
+#include "../core/Repository.h"
+#include "../core/Result.h"
+#include "SessionUser.h"
+
+namespace gradehub
+{
+
+struct ScreenFilter
+{
+    std::vector<std::string> classIds;    // 空 = 全部可见班级
+    std::string examId;                   // 空 = 全部考试
+    std::vector<std::string> subjectIds;  // 空 = 考试内全部科目
+    std::string keyword;                  // 学号/姓名模糊匹配（不区分大小写）
+    std::string status;                   // "" 全部 / normal / absent / missing
+    int minScore;                         // 分数段，含端点
+    int maxScore;
+
+    ScreenFilter() : minScore(0), maxScore(100) {}
+};
+
+struct ScreenRow
+{
+    std::string studentId;
+    std::string studentName;
+    std::string classId;
+    std::string className;
+    std::string examId;
+    std::string examName;
+    std::string subjectId;
+    std::string subjectName;
+    bool hasRecord;
+    ScoreStatus scoreStatus;
+    int score; // 正常成绩为 0-100；缺考/未录入为 -1
+
+    ScreenRow() : hasRecord(false), scoreStatus(ScoreStatus::Normal), score(-1) {}
+};
+
+// 排序字段：1 学号、2 姓名、3 班级、4 科目、5 分数、6 考试。
+struct ScreenSortKey
+{
+    int field;
+    bool ascending;
+    ScreenSortKey(int f, bool asc) : field(f), ascending(asc) {}
+};
+
+class ScreenService
+{
+public:
+    explicit ScreenService(const Repository &repo) : repo_(repo) {}
+
+    Result screen(const SessionUser &user, const ScreenFilter &filter,
+                  const std::vector<ScreenSortKey> &sortKeys,
+                  std::vector<ScreenRow> &out) const;
+
+    // 把筛选结果写成 UTF-8 BOM 的制表符 TXT（复用“分类导出”的格式约定）。
+    Result exportRows(const SessionUser &user,
+                      const std::vector<ScreenRow> &rows,
+                      const std::string &path) const;
+
+    static std::string fieldName(int field);
+    static std::string statusText(const ScreenRow &row);
+
+private:
+    bool classVisible(const SessionUser &user,
+                      const std::string &classId) const;
+
+    const Repository &repo_;
+};
+
+} // namespace gradehub
+
+#endif // GRADEHUB_SERVICE_SCREENSERVICE_H

@@ -62,6 +62,8 @@ public:
     Result clear(const SessionUser &actor);
 
     std::string dir() const { return logDir_; }
+    // 日志导出所在的分类根目录，供批量导出复用同一套分类存储约定。
+    std::string exportDir() const { return exportDir_; }
     std::string lastError() const { return lastError_; }
 
     // 供界面层生成“按时间戳分类存储”的导出文件名。

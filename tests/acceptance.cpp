@@ -15,14 +15,17 @@
 #include "../src/service/AccountService.h"
 #include "../src/service/AcademicService.h"
 #include "../src/service/AuthService.h"
+#include "../src/service/BatchExportService.h"
 #include "../src/service/CompareService.h"
 #include "../src/service/DataAdminService.h"
 #include "../src/service/ExportService.h"
 #include "../src/service/GradeService.h"
+#include "../src/service/ImportService.h"
 #include "../src/service/LogService.h"
 #include "../src/service/LoginHistoryService.h"
 #include "../src/service/RankingService.h"
 #include "../src/service/ReportService.h"
+#include "../src/service/ScreenService.h"
 #include "../src/service/StatisticsService.h"
 #include "../src/service/StudentService.h"
 #include "../src/service/TrendService.h"
@@ -1092,6 +1095,246 @@ int main()
     check(dataAdmin.removeExam(dataAdminUser, "E_X").success &&
               dataAdmin.removeSubject(dataAdminUser, "S_X").success,
           "临时科目与考试清理成功");
+
+    // ---------- 15. （四）1 批量导入导出与（五）4 多条件组合筛选 ----------
+    {
+        const std::string batchDir = root + "/batch";
+        const std::string batchDataDir = batchDir + "/data";
+        const std::string batchExportDir = batchDir + "/exports";
+        const std::string batchLogDir = batchDir + "/logs";
+
+        TextDataStore batchStore(batchDataDir);
+        Repository batchRepo(batchStore);
+        demo::seed(batchRepo.data());
+        check(batchRepo.save(error), "批量导入测试数据保存成功");
+
+        LogService batchLogs(batchLogDir, batchExportDir);
+        GradeService batchGrades(batchRepo, &batchLogs);
+        ImportService importer(batchRepo, batchGrades, &batchLogs);
+        SessionUser batchAdmin("admin", Role::Admin, "", "系统管理员");
+        SessionUser batchStudent("s20260013", Role::Student, "20260013", "学生辛");
+
+        // 合法导入：4 列，一行正常、一行缺考
+        const std::string importFile = batchDir + "/import-ok.txt";
+        fileio::writeFile(importFile,
+                          "学号\t考试编号\t科目编号\t分数\n"
+                          "20260013\tE_MID\tS_MATH\t70\n"
+                          "20260014\tE_MID\tS_MATH\t缺考\n",
+                          error);
+        int imported = 0;
+        std::string report;
+        Result importResult =
+            importer.importScores(batchAdmin, importFile, "", imported, report);
+        check(importResult.success && imported == 2,
+              "批量导入 2 行成功并跳过表头");
+        check(batchRepo.findScore("20260013", "E_MID", "S_MATH") != 0 &&
+                  batchRepo.findScore("20260013", "E_MID", "S_MATH")->getScore() == 70,
+              "批量导入后成绩已写入");
+        check(batchRepo.findScore("20260014", "E_MID", "S_MATH") != 0 &&
+                  !batchRepo.findScore("20260014", "E_MID", "S_MATH")->isNormal(),
+              "分数列写缺考时按缺考导入");
+
+        // 非法行整批拒绝，原数据不动
+        const std::string badFile = batchDir + "/import-bad.txt";
+        fileio::writeFile(badFile,
+                          "20260013\tE_MID\tS_MATH\t80\n"
+                          "20260014\tE_MID\tS_MATH\t101\n",
+                          error);
+        int badCount = 0;
+        std::string badReport;
+        Result badResult =
+            importer.importScores(batchAdmin, badFile, "", badCount, badReport);
+        check(!badResult.success && contains(badResult.message, "第 2 行"),
+              "越界分数定位到出错行并整批拒绝");
+        check(batchRepo.findScore("20260013", "E_MID", "S_MATH")->getScore() == 70,
+              "导入失败时原成绩保持不变");
+
+        // 教师只能导入任教班级
+        SessionUser batchTeacher2("t002", Role::Teacher, "t002", "李老师");
+        const std::string otherFile = batchDir + "/import-other.txt";
+        fileio::writeFile(otherFile, "20260013\tE_MID\tS_ENG\t88\n", error);
+        int otherCount = 0;
+        Result otherResult =
+            importer.importScores(batchTeacher2, otherFile, "", otherCount, badReport);
+        check(!otherResult.success && contains(otherResult.message, "越权"),
+              "教师导入非任教班级成绩被拒绝");
+
+        // 3 列文件 + 默认考试
+        const std::string threeFile = batchDir + "/import-3col.txt";
+        fileio::writeFile(threeFile, "20260013\tS_ENG\t88\n", error);
+        int threeCount = 0;
+        Result threeResult =
+            importer.importScores(batchAdmin, threeFile, "E_MID", threeCount, report);
+        check(threeResult.success && threeCount == 1 &&
+                  batchRepo.findScore("20260013", "E_MID", "S_ENG")->getScore() == 88,
+              "3 列文件按默认考试导入");
+
+        // 文件内重复行拒绝
+        const std::string dupFile = batchDir + "/import-dup.txt";
+        fileio::writeFile(dupFile,
+                          "20260013\tE_MID\tS_MATH\t81\n"
+                          "20260013\tE_MID\tS_MATH\t82\n",
+                          error);
+        Result dupResult =
+            importer.importScores(batchAdmin, dupFile, "", badCount, badReport);
+        check(!dupResult.success && contains(dupResult.message, "重复"),
+              "同一学生/考试/科目重复行被拒绝");
+
+        // 保存失败时回滚（导入过程中第二行写盘失败）
+        FlakyStore importFlaky(batchDataDir);
+        Repository importFlakyRepo(importFlaky);
+        check(importFlakyRepo.load(error), "导入回滚测试加载成功");
+        GradeService flakyGrades(importFlakyRepo);
+        ImportService flakyImporter(importFlakyRepo, flakyGrades);
+        const std::string rollbackFile = batchDir + "/import-rollback.txt";
+        fileio::writeFile(rollbackFile,
+                          "20260013\tE_MID\tS_CS\t91\n"
+                          "20260014\tE_MID\tS_CS\t92\n",
+                          error);
+        int rbCount = 0;
+        // 第一行 setScore 只做内存修改，第二行触发保存失败前先快照；这里验证失败后
+        // 内存回到导入前状态。
+        const ScoreRecord *beforeRecord = importFlakyRepo.findScore("20260013", "E_MID", "S_CS");
+        const int beforeScore = beforeRecord != 0 ? beforeRecord->getScore() : -1;
+        const size_t beforeCount = importFlakyRepo.data().scores.size();
+        importFlaky.failNextSave();
+        Result rbResult =
+            flakyImporter.importScores(batchAdmin, rollbackFile, "", rbCount, badReport);
+        const ScoreRecord *afterRecord = importFlakyRepo.findScore("20260013", "E_MID", "S_CS");
+        check(!rbResult.success &&
+                  (afterRecord != 0 ? afterRecord->getScore() : -1) == beforeScore &&
+                  importFlakyRepo.data().scores.size() == beforeCount,
+              "批量导入保存失败时回滚到导入前状态");
+
+        // 批量导出：五类分类存储
+        RankingService batchRankings(batchRepo);
+        StatisticsService batchStats(batchRepo);
+        TrendService batchTrends(batchRepo);
+        BatchExportService batchExport(batchRepo, batchRankings, batchStats,
+                                       batchTrends, batchLogs, batchExportDir);
+        std::vector<std::string> exportPaths;
+        Result exportResult =
+            batchExport.exportAll(batchAdmin, "E_MID", exportPaths);
+        check(exportResult.success && exportPaths.size() == 9,
+              "管理员批量导出五类共 9 个文件（2 班 × 4 类 + 日志）");
+        bool allExist = true;
+        bool categorized = true;
+        for (size_t i = 0; i < exportPaths.size(); ++i)
+        {
+            if (!fileio::pathExists(exportPaths[i]))
+                allExist = false;
+            if (exportPaths[i].find(batchExportDir + "/") == std::string::npos)
+                categorized = false;
+        }
+        check(allExist && categorized && exportPaths.size() > 0 &&
+                  contains(exportPaths[0], "/学生信息/"),
+              "导出文件按类型分目录存放且全部存在");
+        check(contains(exportPaths[0], "软件2601") ||
+                  contains(exportPaths[0], "C2601"),
+              "导出文件名含班级标识");
+
+        SessionUser batchTeacher1("t001", Role::Teacher, "t001", "王老师");
+        exportPaths.clear();
+        Result teacherExport =
+            batchExport.exportAll(batchTeacher1, "E_MID", exportPaths);
+        check(teacherExport.success && exportPaths.size() == 9,
+              "教师批量导出覆盖任教的两个班级");
+        check(!batchExport.exportAll(batchStudent, "E_MID", exportPaths).success,
+              "学生不能批量导出");
+
+        // 多条件组合筛选
+        const std::string screenDir = root + "/screen";
+        TextDataStore screenStore(screenDir);
+        Repository screenRepo(screenStore);
+        demo::seed(screenRepo.data());
+        check(screenRepo.save(error), "筛选测试数据保存成功");
+        ScreenService screen(screenRepo);
+        SessionUser screenAdmin("admin", Role::Admin, "", "系统管理员");
+        SessionUser screenTeacher2("t002", Role::Teacher, "t002", "李老师");
+
+        ScreenFilter filter;
+        filter.classIds.push_back("C2602");
+        filter.examId = "E_MID";
+        filter.subjectIds.push_back("S_MATH");
+        filter.status = "normal";
+        std::vector<ScreenRow> screenRows;
+        Result screenResult = screen.screen(screenAdmin, filter,
+                                            std::vector<ScreenSortKey>(),
+                                            screenRows);
+        check(screenResult.success && screenRows.size() == 3,
+              "组合筛选：班级+考试+科目+正常状态命中 3 行");
+
+        filter.keyword = "学生辛";
+        screenRows.clear();
+        screenResult = screen.screen(screenAdmin, filter,
+                                     std::vector<ScreenSortKey>(),
+                                     screenRows);
+        check(screenResult.success && screenRows.size() == 1 &&
+                  screenRows[0].studentId == "20260013",
+              "关键字按姓名模糊匹配命中 1 行");
+
+        filter.keyword.clear();
+        filter.minScore = 70;
+        filter.maxScore = 100;
+        screenRows.clear();
+        screenResult = screen.screen(screenAdmin, filter,
+                                     std::vector<ScreenSortKey>(),
+                                     screenRows);
+        check(screenResult.success && screenRows.size() == 2 &&
+                  screenRows[0].score == 80 && screenRows[1].score == 80,
+              "分数段 70-100 只保留正常成绩且命中 2 行");
+
+        filter.minScore = 0;
+        filter.maxScore = 100;
+        filter.status = "missing";
+        screenRows.clear();
+        screenResult = screen.screen(screenAdmin, filter,
+                                     std::vector<ScreenSortKey>(),
+                                     screenRows);
+        check(screenResult.success && screenRows.size() == 1 &&
+                  !screenRows[0].hasRecord,
+              "状态筛选 missing 命中未录入记录");
+
+        // 多列排序：班级升序 → 分数降序
+        ScreenFilter allFilter;
+        allFilter.examId = "E_MID";
+        allFilter.subjectIds.push_back("S_MATH");
+        allFilter.status = "normal";
+        std::vector<ScreenSortKey> keys;
+        keys.push_back(ScreenSortKey(3, true));
+        keys.push_back(ScreenSortKey(5, false));
+        screenRows.clear();
+        screenResult = screen.screen(screenAdmin, allFilter, keys, screenRows);
+        check(screenResult.success && screenRows.size() == 8 &&
+                  screenRows[0].classId == "C2601" &&
+                  screenRows[0].score == 95 &&
+                  screenRows[7].classId == "C2602",
+              "多列排序：班级升序、分数降序");
+
+        // 越权
+        ScreenFilter otherClass;
+        otherClass.classIds.push_back("C2602");
+        screenRows.clear();
+        screenResult = screen.screen(screenTeacher2, otherClass,
+                                     std::vector<ScreenSortKey>(),
+                                     screenRows);
+        check(!screenResult.success && contains(screenResult.message, "越权"),
+              "教师不能筛选未任教班级");
+        check(!screen.screen(batchStudent, ScreenFilter(),
+                             std::vector<ScreenSortKey>(), screenRows)
+                   .success,
+              "学生不能使用组合筛选");
+
+        // 筛选结果导出
+        const std::string screenExport = root + "/screen-export.txt";
+        allFilter.status = "normal";
+        screenRows.clear();
+        screen.screen(screenAdmin, allFilter, std::vector<ScreenSortKey>(),
+                      screenRows);
+        check(screen.exportRows(screenAdmin, screenRows, screenExport).success &&
+                  contains(readText(screenExport), "学号\t姓名\t班级"),
+              "筛选结果可导出为 TXT");
+    }
 
     std::cout << "\n========================================\n";
     std::cout << "验收检查：" << gChecks << " 项，失败 " << gFailures << " 项\n";
