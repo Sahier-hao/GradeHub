@@ -34,10 +34,19 @@ private:
     bool handleLogs();
     bool handleLogQuery();
     bool handleLogClear();
+    bool handleDataAdmin();
+    bool handleCompare();
+    bool handleClassData();
+    bool handleStudentData();
+    bool handleSubjectData();
+    bool handleExamData();
     void printLogRows(const std::vector<LogEntry> &rows) const;
 
     void printAccounts(const std::vector<const Account *> &rows) const;
     bool readUsername(const std::string &prompt, std::string &username) const;
+    bool readKeepText(const std::string &label, const std::string &current,
+                      std::string &out) const;
+    bool readKeepInt(const std::string &label, int current, int &out) const;
 };
 
 } // namespace gradehub

@@ -5,8 +5,11 @@
 #include "AdminSession.h"
 
 #include <iostream>
+#include <sstream>
 
 #include "../core/TextUtil.h"
+#include "../service/CompareService.h"
+#include "../service/DataAdminService.h"
 #include "ConsoleUtil.h"
 
 namespace gradehub
@@ -40,6 +43,8 @@ void AdminSession::printMenu() const
     std::cout << "  5. 删除账号\n";
     std::cout << "  6. 修改本人密码\n";
     std::cout << "  7. 操作日志（检索 / 导出 / 清空）\n";
+    std::cout << "  8. 数据管理（班级 / 学生 / 科目 / 考试）\n";
+    std::cout << "  9. 多班级横向对比\n";
     std::cout << "  0. 退出登录\n";
 }
 
@@ -61,6 +66,10 @@ bool AdminSession::handle(int choice)
         return handleChangeOwnPassword();
     case 7:
         return handleLogs();
+    case 8:
+        return handleDataAdmin();
+    case 9:
+        return handleCompare();
     default:
         std::cout << "无效选项。\n";
         return true;
@@ -318,6 +327,371 @@ bool AdminSession::handleLogClear()
 
     Result result = logs_.clear(user_);
     std::cout << (result.success ? "" : "清空失败：") << result.message << "\n";
+    return true;
+}
+
+bool AdminSession::readKeepText(const std::string &label,
+                                const std::string &current,
+                                std::string &out) const
+{
+    std::cout << label << "（当前：" << (current.empty() ? "空" : current)
+              << "，回车保留）: ";
+    if (!readLine("", out))
+        return false;
+    out = trimText(out);
+    if (out.empty())
+        out = current;
+    return true;
+}
+
+bool AdminSession::readKeepInt(const std::string &label, int current,
+                               int &out) const
+{
+    std::string text;
+    std::cout << label << "（当前：" << current << "，回车保留）: ";
+    if (!readLine("", text))
+        return false;
+    text = trimText(text);
+    if (text.empty())
+    {
+        out = current;
+        return true;
+    }
+    std::istringstream iss(text);
+    int value = 0;
+    if (!(iss >> value))
+    {
+        std::cout << "不是整数，保留原值。\n";
+        out = current;
+        return true;
+    }
+    out = value;
+    return true;
+}
+
+bool AdminSession::handleDataAdmin()
+{
+    int choice = 0;
+    std::cout << "  1. 班级\n  2. 学生\n  3. 科目\n  4. 考试\n  0. 返回\n";
+    if (!readIntInRange("请选择数据类别: ", 0, 4, choice))
+        return true;
+
+    if (choice == 1)
+        return handleClassData();
+    if (choice == 2)
+        return handleStudentData();
+    if (choice == 3)
+        return handleSubjectData();
+    if (choice == 4)
+        return handleExamData();
+    return true;
+}
+
+bool AdminSession::handleClassData()
+{
+    DataAdminService data(repo_, &logs_);
+
+    int action = 0;
+    std::cout << "  1. 新增班级\n  2. 修改班级\n  3. 删除班级\n  0. 返回\n";
+    if (!readIntInRange("请选择操作: ", 0, 3, action))
+        return true;
+    if (action == 0)
+        return true;
+
+    std::string id, name, head;
+    int grade = 0;
+
+    if (action == 3)
+    {
+        if (!readLine("班级编号: ", id))
+            return true;
+        Result result = data.removeClass(user_, trimText(id));
+        std::cout << (result.success ? "" : "删除失败：") << result.message << "\n";
+        return true;
+    }
+
+    if (!readLine("班级编号: ", id))
+        return true;
+    id = trimText(id);
+
+    if (action == 2)
+    {
+        const ClassGroup *current = repo_.findClass(id);
+        if (current == 0)
+        {
+            std::cout << "班级不存在：" << id << "\n";
+            return true;
+        }
+        name = current->getName();
+        grade = current->getGrade();
+        head = current->getHeadTeacherId();
+        if (!readKeepText("班级名称", name, name) ||
+            !readKeepInt("年级", grade, grade) ||
+            !readKeepText("班主任教师编号", head, head))
+            return true;
+    }
+    else
+    {
+        if (!readLine("班级名称: ", name))
+            return true;
+        if (!readInt("年级: ", grade))
+            return true;
+        if (!readLine("班主任教师编号（可空）: ", head))
+            return true;
+    }
+
+    ClassGroup item(id, trimText(name), grade, trimText(head));
+    Result result = action == 2 ? data.updateClass(user_, item)
+                                : data.addClass(user_, item);
+    std::cout << (result.success ? "" : "操作失败：") << result.message << "\n";
+    return true;
+}
+
+bool AdminSession::handleStudentData()
+{
+    DataAdminService data(repo_, &logs_);
+
+    int action = 0;
+    std::cout << "  1. 新增学生\n  2. 修改学生\n  3. 删除学生\n  0. 返回\n";
+    if (!readIntInRange("请选择操作: ", 0, 3, action))
+        return true;
+    if (action == 0)
+        return true;
+
+    std::string id;
+    if (!readLine("学号: ", id))
+        return true;
+    id = trimText(id);
+
+    if (action == 3)
+    {
+        Result result = data.removeStudent(user_, id);
+        std::cout << (result.success ? "" : "删除失败：") << result.message << "\n";
+        return true;
+    }
+
+    std::string name, gender, classId, phone;
+    int grade = 0;
+
+    if (action == 2)
+    {
+        const Student *current = repo_.findStudent(id);
+        if (current == 0)
+        {
+            std::cout << "学生不存在：" << id << "\n";
+            return true;
+        }
+        name = current->getName();
+        gender = current->getGender();
+        grade = current->getGrade();
+        classId = current->getClassId();
+        phone = current->getPhone();
+        if (!readKeepText("姓名", name, name) ||
+            !readKeepText("性别", gender, gender) ||
+            !readKeepInt("年级", grade, grade) ||
+            !readKeepText("班级编号", classId, classId) ||
+            !readKeepText("联系电话", phone, phone))
+            return true;
+    }
+    else
+    {
+        if (!readLine("姓名: ", name))
+            return true;
+        if (!readLine("性别: ", gender))
+            return true;
+        if (!readInt("年级: ", grade))
+            return true;
+        if (!readLine("班级编号: ", classId))
+            return true;
+        if (!readLine("联系电话: ", phone))
+            return true;
+    }
+
+    Student item(id, trimText(name), trimText(gender), grade, trimText(classId),
+                 trimText(phone));
+    Result result = action == 2 ? data.updateStudent(user_, item)
+                                : data.addStudent(user_, item);
+    std::cout << (result.success ? "" : "操作失败：") << result.message << "\n";
+    return true;
+}
+
+bool AdminSession::handleSubjectData()
+{
+    DataAdminService data(repo_, &logs_);
+
+    int action = 0;
+    std::cout << "  1. 新增科目\n  2. 修改科目\n  3. 删除科目\n  0. 返回\n";
+    if (!readIntInRange("请选择操作: ", 0, 3, action))
+        return true;
+    if (action == 0)
+        return true;
+
+    std::string id;
+    if (!readLine("科目编号: ", id))
+        return true;
+    id = trimText(id);
+
+    if (action == 3)
+    {
+        Result result = data.removeSubject(user_, id);
+        std::cout << (result.success ? "" : "删除失败：") << result.message << "\n";
+        return true;
+    }
+
+    std::string name;
+    int fullMark = 100;
+    int passMark = 60;
+
+    if (action == 2)
+    {
+        const Subject *current = repo_.findSubject(id);
+        if (current == 0)
+        {
+            std::cout << "科目不存在：" << id << "\n";
+            return true;
+        }
+        name = current->getName();
+        fullMark = current->getFullMark();
+        passMark = current->getPassMark();
+        if (!readKeepText("科目名称", name, name) ||
+            !readKeepInt("满分", fullMark, fullMark) ||
+            !readKeepInt("及格线", passMark, passMark))
+            return true;
+    }
+    else
+    {
+        if (!readLine("科目名称: ", name))
+            return true;
+        if (!readInt("满分: ", fullMark))
+            return true;
+        if (!readInt("及格线: ", passMark))
+            return true;
+    }
+
+    Subject item(id, trimText(name), fullMark, passMark);
+    Result result = action == 2 ? data.updateSubject(user_, item)
+                                : data.addSubject(user_, item);
+    std::cout << (result.success ? "" : "操作失败：") << result.message << "\n";
+    return true;
+}
+
+bool AdminSession::handleExamData()
+{
+    DataAdminService data(repo_, &logs_);
+
+    int action = 0;
+    std::cout << "  1. 新增考试\n  2. 修改考试\n  3. 删除考试\n  0. 返回\n";
+    if (!readIntInRange("请选择操作: ", 0, 3, action))
+        return true;
+    if (action == 0)
+        return true;
+
+    std::string id;
+    if (!readLine("考试编号: ", id))
+        return true;
+    id = trimText(id);
+
+    if (action == 3)
+    {
+        Result result = data.removeExam(user_, id);
+        std::cout << (result.success ? "" : "删除失败：") << result.message << "\n";
+        return true;
+    }
+
+    std::string name, date, subjectText;
+
+    if (action == 2)
+    {
+        const Exam *current = repo_.findExam(id);
+        if (current == 0)
+        {
+            std::cout << "考试不存在：" << id << "\n";
+            return true;
+        }
+        name = current->getName();
+        date = current->getDate();
+        std::ostringstream joined;
+        for (size_t i = 0; i < current->getSubjectIds().size(); ++i)
+        {
+            if (i > 0)
+                joined << ",";
+            joined << current->getSubjectIds()[i];
+        }
+        subjectText = joined.str();
+        if (!readKeepText("考试名称", name, name) ||
+            !readKeepText("考试日期 yyyy-MM-dd", date, date) ||
+            !readKeepText("科目编号列表（逗号分隔）", subjectText, subjectText))
+            return true;
+    }
+    else
+    {
+        if (!readLine("考试名称: ", name))
+            return true;
+        if (!readLine("考试日期 yyyy-MM-dd: ", date))
+            return true;
+        if (!readLine("科目编号列表（逗号分隔）: ", subjectText))
+            return true;
+    }
+
+    std::vector<std::string> subjectIds;
+    std::string piece;
+    std::istringstream iss(subjectText);
+    while (std::getline(iss, piece, ','))
+    {
+        piece = trimText(piece);
+        if (!piece.empty())
+            subjectIds.push_back(piece);
+    }
+
+    Exam item(id, trimText(name), trimText(date), subjectIds);
+    Result result = action == 2 ? data.updateExam(user_, item)
+                                : data.addExam(user_, item);
+    std::cout << (result.success ? "" : "操作失败：") << result.message << "\n";
+    return true;
+}
+
+bool AdminSession::handleCompare()
+{
+    CompareService compare(repo_, stats_);
+
+    std::string examId, subjectId;
+    if (!chooseExam(examId))
+        return true;
+    if (!chooseSubject(examId, subjectId))
+        return true;
+
+    std::vector<ClassCompareRow> rows;
+    Result result = compare.compareClasses(user_, examId, subjectId,
+                                           std::vector<std::string>(), rows);
+    if (!result.success)
+    {
+        std::cout << "对比失败：" << result.message << "\n";
+        return true;
+    }
+
+    std::cout << padRight("班级", 16) << padRight("人数", 6) << padRight("实考", 6)
+              << padRight("平均分", 10) << padRight("及格率", 10)
+              << padRight("优秀率", 10) << padRight("最高", 8) << "最低\n";
+    printRule('-');
+    for (size_t i = 0; i < rows.size(); ++i)
+    {
+        const ClassCompareRow &row = rows[i];
+        std::cout << padRight(row.className, 16)
+                  << padRight(std::to_string(row.studentCount), 6)
+                  << padRight(std::to_string(row.participantCount), 6)
+                  << padRight(row.hasScores ? formatFixed(row.average, 2) : "—",
+                              10)
+                  << padRight(row.hasScores ? formatFixed(row.passRate * 100, 1) + "%"
+                                            : "—",
+                              10)
+                  << padRight(row.hasScores
+                                  ? formatFixed(row.excellentRate * 100, 1) + "%"
+                                  : "—",
+                              10)
+                  << padRight(row.hasScores ? formatFixed(row.highest, 0) : "—", 8)
+                  << (row.hasScores ? formatFixed(row.lowest, 0) : "—") << "\n";
+    }
+    std::cout << "共 " << rows.size() << " 个班级，按平均分降序。\n";
     return true;
 }
 

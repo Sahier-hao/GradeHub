@@ -1,4 +1,4 @@
-﻿# ============================================================
+# ============================================================
 #  test.ps1
 #  编译并运行验收测试。测试使用 build/acceptance-work/ 下的临时数据，
 #  不会修改仓库 data/ 中的演示数据。
@@ -21,6 +21,8 @@ $sources = @(
     "src/storage/TextDataStore.cpp",
     "src/data/DemoData.cpp",
     "src/service/AccountService.cpp",
+    "src/service/CompareService.cpp",
+    "src/service/DataAdminService.cpp",
     "src/service/AcademicService.cpp",
     "src/service/AuthService.cpp",
     "src/service/ExportService.cpp",
