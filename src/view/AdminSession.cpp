@@ -4,12 +4,17 @@
 
 #include "AdminSession.h"
 
+#include <ctime>
 #include <iostream>
 #include <sstream>
 
+#include "../core/FileIO.h"
 #include "../core/TextUtil.h"
+#include "../service/BatchExportService.h"
 #include "../service/CompareService.h"
 #include "../service/DataAdminService.h"
+#include "../service/ImportService.h"
+#include "../service/ScreenService.h"
 #include "ConsoleUtil.h"
 
 namespace gradehub
@@ -45,6 +50,8 @@ void AdminSession::printMenu() const
     std::cout << "  7. 操作日志（检索 / 导出 / 清空）\n";
     std::cout << "  8. 数据管理（班级 / 学生 / 科目 / 考试）\n";
     std::cout << "  9. 多班级横向对比\n";
+    std::cout << " 10. 批量导入导出（成绩 TXT / 五类数据 TXT）\n";
+    std::cout << " 11. 多条件组合筛选（多列排序）\n";
     std::cout << "  0. 退出登录\n";
 }
 
@@ -70,6 +77,10 @@ bool AdminSession::handle(int choice)
         return handleDataAdmin();
     case 9:
         return handleCompare();
+    case 10:
+        return handleBatch();
+    case 11:
+        return handleScreen();
     default:
         std::cout << "无效选项。\n";
         return true;
@@ -692,6 +703,205 @@ bool AdminSession::handleCompare()
                   << (row.hasScores ? formatFixed(row.lowest, 0) : "—") << "\n";
     }
     std::cout << "共 " << rows.size() << " 个班级，按平均分降序。\n";
+    return true;
+}
+
+namespace
+{
+
+std::string screenStamp()
+{
+    std::time_t now = std::time(0);
+    std::tm *local = std::localtime(&now);
+    char buffer[32] = {0};
+    if (local != 0)
+        std::strftime(buffer, sizeof(buffer), "%Y%m%d_%H%M%S", local);
+    return std::string(buffer);
+}
+
+} // namespace
+
+bool AdminSession::handleBatch()
+{
+    int action = 0;
+    std::cout << "  1. 批量导入成绩（TXT）\n";
+    std::cout << "  2. 批量导出五类数据（TXT）\n";
+    std::cout << "  0. 返回\n";
+    if (!readIntInRange("请选择操作: ", 0, 2, action))
+        return true;
+    if (action == 0)
+        return true;
+
+    if (action == 1)
+    {
+        ImportService importer(repo_, grades_, &logs_);
+        std::string path, defaultExam;
+        if (!readLine("导入文件路径: ", path))
+            return true;
+        if (!readLine("默认考试编号（3 列文件必填，4/5 列可留空）: ", defaultExam))
+            return true;
+        int count = 0;
+        std::string report;
+        Result result = importer.importScores(user_, trimText(path),
+                                              trimText(defaultExam), count,
+                                              report);
+        if (result.success)
+            std::cout << report << "\n";
+        else
+            std::cout << "导入失败：" << result.message << "\n";
+        return true;
+    }
+
+    BatchExportService batch(repo_, rankings_, stats_, trends_, logs_,
+                             logs_.exportDir());
+    std::string examId;
+    if (!chooseExam(examId))
+        return true;
+    std::vector<std::string> paths;
+    Result result = batch.exportAll(user_, examId, paths);
+    if (!result.success)
+    {
+        std::cout << "导出失败：" << result.message << "\n";
+        return true;
+    }
+    std::cout << result.message << "\n";
+    for (size_t i = 0; i < paths.size(); ++i)
+        std::cout << "  " << paths[i] << "\n";
+    return true;
+}
+
+bool AdminSession::handleScreen()
+{
+    ScreenService screen(repo_);
+    ScreenFilter filter;
+    std::string input;
+
+    if (!readLine("班级编号（空=全部）: ", input))
+        return true;
+    if (!trimText(input).empty())
+        filter.classIds.push_back(trimText(input));
+    if (!readLine("考试编号（空=全部）: ", input))
+        return true;
+    filter.examId = trimText(input);
+    if (!readLine("科目编号（空=全部）: ", input))
+        return true;
+    if (!trimText(input).empty())
+        filter.subjectIds.push_back(trimText(input));
+    if (!readLine("关键字（学号/姓名，空=不限）: ", input))
+        return true;
+    filter.keyword = trimText(input);
+    if (!readLine("状态 normal/absent/missing（空=全部）: ", input))
+        return true;
+    filter.status = toLowerAscii(trimText(input));
+    if (!readLine("最低分（空=0）: ", input))
+        return true;
+    if (!trimText(input).empty())
+    {
+        std::istringstream iss(trimText(input));
+        iss >> filter.minScore;
+    }
+    if (!readLine("最高分（空=100）: ", input))
+        return true;
+    if (!trimText(input).empty())
+    {
+        std::istringstream iss(trimText(input));
+        iss >> filter.maxScore;
+    }
+    if (!readLine("排序字段 1学号 2姓名 3班级 4科目 5分数 6考试，可逗号多列（空=默认）: ",
+                  input))
+        return true;
+
+    std::vector<int> fields;
+    std::string fieldText = trimText(input);
+    if (!fieldText.empty())
+    {
+        std::istringstream iss(fieldText);
+        std::string piece;
+        while (std::getline(iss, piece, ','))
+        {
+            std::istringstream one(trimText(piece));
+            int field = 0;
+            if (one >> field && field >= 1 && field <= 6)
+                fields.push_back(field);
+            else
+            {
+                std::cout << "排序字段非法（应为 1-6）：" << piece << "\n";
+                return true;
+            }
+        }
+    }
+
+    std::vector<ScreenSortKey> keys;
+    if (!fields.empty())
+    {
+        int direction = 0;
+        if (!readIntInRange("方向 1 升序 / 2 降序: ", 1, 2, direction))
+            return true;
+        for (size_t i = 0; i < fields.size(); ++i)
+            keys.push_back(ScreenSortKey(fields[i], direction == 1));
+    }
+
+    std::vector<ScreenRow> rows;
+    Result result = screen.screen(user_, filter, keys, rows);
+    if (!result.success)
+    {
+        std::cout << "筛选失败：" << result.message << "\n";
+        return true;
+    }
+
+    std::cout << padRight("学号", 14) << padRight("姓名", 12)
+              << padRight("班级", 14) << padRight("考试", 12)
+              << padRight("科目", 12) << padRight("状态", 8) << "分数\n";
+    printRule('-');
+    for (size_t i = 0; i < rows.size(); ++i)
+    {
+        const ScreenRow &row = rows[i];
+        std::cout << padRight(row.studentId, 14) << padRight(row.studentName, 12)
+                  << padRight(row.className, 14) << padRight(row.examId, 12)
+                  << padRight(row.subjectName, 12)
+                  << padRight(ScreenService::statusText(row), 8)
+                  << (ScreenService::statusText(row) == "正常"
+                          ? std::to_string(row.score)
+                          : std::string("—"))
+                  << "\n";
+    }
+    std::cout << "共 " << rows.size() << " 条。\n";
+    if (keys.empty())
+    {
+        std::cout << "排序：默认（班级 → 学号 → 考试 → 科目）\n";
+    }
+    else
+    {
+        std::cout << "排序：";
+        for (size_t i = 0; i < keys.size(); ++i)
+        {
+            if (i > 0)
+                std::cout << " → ";
+            std::cout << ScreenService::fieldName(keys[i].field)
+                      << (keys[i].ascending ? " 升序" : " 降序");
+        }
+        std::cout << "\n";
+    }
+    if (rows.empty())
+        return true;
+
+    int doExport = 0;
+    if (!readIntInRange("导出筛选结果 TXT？1 导出 / 0 跳过: ", 0, 1, doExport))
+        return true;
+    if (doExport == 0)
+        return true;
+
+    std::string dir = logs_.exportDir() + "/筛选结果";
+    std::string error;
+    if (!fileio::ensureDirectory(dir, error))
+    {
+        std::cout << "导出失败：" << error << "\n";
+        return true;
+    }
+    std::string path = dir + "/筛选结果_" + screenStamp() + ".txt";
+    Result exported = screen.exportRows(user_, rows, path);
+    std::cout << (exported.success ? "" : "导出失败：") << exported.message
+              << "\n";
     return true;
 }
 

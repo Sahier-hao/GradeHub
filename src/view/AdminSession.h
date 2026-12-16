@@ -36,6 +36,8 @@ private:
     bool handleLogClear();
     bool handleDataAdmin();
     bool handleCompare();
+    bool handleBatch();
+    bool handleScreen();
     bool handleClassData();
     bool handleStudentData();
     bool handleSubjectData();
