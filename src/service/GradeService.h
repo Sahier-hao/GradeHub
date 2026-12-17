@@ -56,41 +56,6 @@ struct StudentExamReport
           average(0.0), complete(false) {}
 };
 
-// 大学成绩系统按“课程优先”查看：一门课程下挂该课程的所有学期（学期…）。
-struct CourseExamScoreView
-{
-    std::string examId;
-    std::string examName;
-    std::string examDate;
-    bool hasRecord;
-    ScoreStatus status;
-    int score;
-
-    CourseExamScoreView()
-        : hasRecord(false), status(ScoreStatus::Normal), score(0) {}
-};
-
-struct StudentCourseReport
-{
-    std::string studentId;
-    std::string studentName;
-    std::string classId;
-    std::string className;
-    std::string subjectId;
-    std::string subjectName;
-    int fullMark;
-    int passMark;
-    std::vector<CourseExamScoreView> exams; // 包含该课程的学期，按日期升序
-    int normalCount;
-    int absentCount;
-    int missingCount;
-    double average; // 正常成绩的平均分
-
-    StudentCourseReport()
-        : fullMark(100), passMark(60), normalCount(0), absentCount(0),
-          missingCount(0), average(0.0) {}
-};
-
 class GradeService
 {
 public:
@@ -101,13 +66,6 @@ public:
     Result queryForStudent(const SessionUser &user, const std::string &studentId,
                            const std::string &examId,
                            StudentExamReport &out) const;
-
-    // 课程优先查询：返回该生这门课程在各次学期（学期）中的成绩。
-    // 权限口径与 queryForStudent 一致。
-    Result queryCourseForStudent(const SessionUser &user,
-                                 const std::string &studentId,
-                                 const std::string &subjectId,
-                                 StudentCourseReport &out) const;
 
     // 教师录入或修正成绩。失败时内存与磁盘都保留原记录。
     Result setScore(const SessionUser &user, const std::string &classId,

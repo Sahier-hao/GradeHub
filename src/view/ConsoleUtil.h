@@ -40,7 +40,6 @@ std::string metricText(RankMetric metric, double value);
 
 void printDistribution(const Distribution &distribution);
 void printStudentReport(const StudentExamReport &report);
-void printStudentCourseReport(const StudentCourseReport &report);
 void printRanking(const RankingResult &ranking);
 void printStatistics(const SubjectStatistics &stats);
 void printStudentTrend(const StudentTrend &trend);

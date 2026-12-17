@@ -314,51 +314,6 @@ void printStudentReport(const StudentExamReport &report)
                   << " 科。\n";
 }
 
-void printStudentCourseReport(const StudentCourseReport &report)
-{
-    printHeader("课程成绩");
-    std::cout << "课程：" << report.subjectName << "    学生：" << report.studentName
-              << "（" << report.studentId << "）    班级：" << report.className
-              << "\n";
-    std::cout << "满分：" << report.fullMark << "    及格线：" << report.passMark
-              << "\n\n";
-
-    std::cout << padRight("日期", 13) << padRight("学期", 44)
-              << padRight("成绩", 10) << padRight("状态", 10) << "是否及格\n";
-    for (size_t i = 0; i < report.exams.size(); ++i)
-    {
-        const CourseExamScoreView &e = report.exams[i];
-        std::string scoreText = "—";
-        std::string statusText = "未录入";
-        std::string passText = "—";
-        if (e.hasRecord && e.status == ScoreStatus::Absent)
-        {
-            statusText = "缺考";
-        }
-        else if (e.hasRecord)
-        {
-            scoreText = formatFixed(e.score, 0);
-            statusText = "正常";
-            passText = e.score >= report.passMark ? "及格" : "不及格";
-        }
-        std::cout << padRight(e.examDate, 13) << padRight(e.examName, 44)
-                  << padRight(scoreText, 10) << padRight(statusText, 10)
-                  << passText << "\n";
-    }
-
-    std::cout << "\n正常学期 " << report.normalCount << " 次    平均分：";
-    if (report.normalCount > 0)
-        std::cout << formatFixed(report.average, 2);
-    else
-        std::cout << "—";
-    if (report.absentCount > 0 || report.missingCount > 0)
-    {
-        std::cout << "（平均分只统计正常成绩；缺考 " << report.absentCount
-                  << " 次，未录入 " << report.missingCount << " 次）";
-    }
-    std::cout << "\n";
-}
-
 void printRanking(const RankingResult &ranking)
 {
     printHeader("排名");

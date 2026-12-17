@@ -282,7 +282,7 @@ int main()
     check(academicResult.success && academic.complete,
           "学生第二学期个人学业数据生成成功");
     checkNear(academic.gpa, 1.25, 1e-9,
-              "个人学期绩点按学分加权：高等数学 5×1.0 + 大学英语 3×2.0 + C++ 4×1.0 除以 12");
+              "个人学期绩点按学分加权：高等数学 5×1.0 + 大学英语 3×2.0 + 数据结构 4×1.0 除以 12");
     check(academic.totalRank == 4 && academic.averageRank == 4 &&
               academic.participantCount == 4,
           "个人第二学期总分/平均分排名为 4 / 4 人");
@@ -1687,72 +1687,69 @@ int main()
               "操作日志完整记录筛选导出、数据备份与数据恢复事件");
     }
 
-    // ---------- 16. 大学课程优先：演示课程名称与按课程查询 ----------
+    // ---------- 16. 大学学期课程：每学期课程可不同，学生按学期查看 ----------
     {
         const std::string courseDir = root + "/courseview";
         TextDataStore courseStore(courseDir);
         Repository courseRepo(courseStore);
         demo::seed(courseRepo.data());
-        check(courseRepo.save(error), "课程优先测试数据保存成功");
+        check(courseRepo.save(error), "学期课程测试数据保存成功");
 
         check(courseRepo.findSubject("S_MATH") != 0 &&
                   courseRepo.findSubject("S_MATH")->getName() == "高等数学" &&
                   courseRepo.findSubject("S_ENG") != 0 &&
                   courseRepo.findSubject("S_ENG")->getName() == "大学英语" &&
                   courseRepo.findSubject("S_CS") != 0 &&
-                  courseRepo.findSubject("S_CS")->getName() == "C++程序设计",
-              "演示课程采用大学课程名称（高等数学/大学英语/C++程序设计）");
+                  courseRepo.findSubject("S_CS")->getName() == "C++程序设计" &&
+                  courseRepo.findSubject("S_DS") != 0 &&
+                  courseRepo.findSubject("S_DS")->getName() == "数据结构",
+              "演示课程采用大学课程名称（高等数学/大学英语/C++程序设计/数据结构）");
 
-        GradeService courseGrades(courseRepo);
-        SessionUser courseStudent("s20260013", Role::Student, "20260013",
-                                  "学生辛");
-        SessionUser courseSelfTeacher("t001", Role::Teacher, "t001", "王老师");
-        SessionUser courseOtherTeacher("t002", Role::Teacher, "t002", "李老师");
-        SessionUser courseAdmin("admin", Role::Admin, "", "系统管理员");
+        const Exam *firstExam = courseRepo.findExam("E_T1");
+        const Exam *secondExam = courseRepo.findExam("E_T2");
+        check(firstExam != 0 && secondExam != 0 &&
+                  firstExam->includesSubject("S_CS") &&
+                  !firstExam->includesSubject("S_DS") &&
+                  secondExam->includesSubject("S_DS") &&
+                  !secondExam->includesSubject("S_CS"),
+              "每学期课程可不同：第一学期 C++程序设计，第二学期 数据结构");
 
-        StudentCourseReport report;
-        Result result = courseGrades.queryCourseForStudent(
-            courseStudent, "20260013", "S_MATH", report);
-        check(result.success && report.subjectName == "高等数学" &&
-                  report.exams.size() == 2 && report.normalCount == 2 &&
-                  report.exams[0].score == 59 && report.exams[1].score == 66 &&
-                  report.exams[0].examId == "E_T1" &&
-                  report.exams[1].examId == "E_T2",
-              "学生按课程查到该课程各次考核成绩（第一学期 59、第二学期 66）");
-        checkNear(report.average, 62.5, 1e-9, "课程报告平均分 62.5");
+        GradeService semesterGrades(courseRepo);
+        SessionUser semesterStudent("s20260013", Role::Student, "20260013",
+                                    "学生辛");
 
-        result = courseGrades.queryCourseForStudent(
-            courseStudent, "20260013", "S_CS", report);
-        check(result.success && report.subjectName == "C++程序设计" &&
-                  report.exams.size() == 2,
-              "学生按课程查询另一门课程（C++程序设计）");
+        StudentExamReport secondReport;
+        Result result = semesterGrades.queryForStudent(
+            semesterStudent, "20260013", "E_T2", secondReport);
+        check(result.success && secondReport.subjects.size() == 3 &&
+                  secondReport.subjects[0].subjectName == "高等数学" &&
+                  secondReport.subjects[0].score == 66 &&
+                  secondReport.subjects[1].subjectName == "大学英语" &&
+                  secondReport.subjects[1].score == 70 &&
+                  secondReport.subjects[2].subjectName == "数据结构" &&
+                  secondReport.subjects[2].score == 60,
+              "学生按学期查看第二学期课程：高等数学 66、大学英语 70、数据结构 60");
+        check(secondReport.total == 196 && secondReport.complete,
+              "学生第二学期按学期汇总总分 196");
 
-        SessionUser courseMissingStudent("s20260014", Role::Student, "20260014",
-                                          "学生壬");
-        result = courseGrades.queryCourseForStudent(
-            courseMissingStudent, "20260014", "S_MATH", report);
-        check(result.success && report.exams.size() == 2 &&
-                  !report.exams[0].hasRecord && report.exams[1].hasRecord &&
-                  report.normalCount == 1 && report.missingCount == 1,
-              "课程报告区分未录入与正常考核（学生壬第一学期未录入）");
+        StudentExamReport firstReport;
+        result = semesterGrades.queryForStudent(
+            semesterStudent, "20260013", "E_T1", firstReport);
+        check(result.success && firstReport.subjects.size() == 3 &&
+                  firstReport.subjects[2].subjectName == "C++程序设计" &&
+                  firstReport.subjects[2].score == 55,
+              "第一学期课程列表保持独立（C++程序设计 55）");
 
-        result = courseGrades.queryCourseForStudent(courseStudent, "20260011",
-                                                     "S_MATH", report);
+        result = semesterGrades.queryForStudent(
+            semesterStudent, "20260011", "E_T2", secondReport);
         check(!result.success && contains(result.message, "越权"),
-              "学生不能按课程查看他人成绩");
-        result = courseGrades.queryCourseForStudent(courseOtherTeacher, "20260013",
-                                                     "S_MATH", report);
+              "学生不能按学期查看他人成绩");
+
+        SessionUser otherTeacher("t002", Role::Teacher, "t002", "李老师");
+        result = semesterGrades.queryForStudent(otherTeacher, "20260013", "E_T2",
+                                                secondReport);
         check(!result.success && contains(result.message, "越权"),
-              "教师不能按课程查看未任教班级学生成绩");
-        result = courseGrades.queryCourseForStudent(courseSelfTeacher, "20260013",
-                                                     "S_MATH", report);
-        check(result.success, "教师可以按课程查看任教班级学生成绩");
-        result = courseGrades.queryCourseForStudent(courseAdmin, "20260013",
-                                                     "S_MATH", report);
-        check(result.success, "管理员可以按课程查看任意学生成绩");
-        result = courseGrades.queryCourseForStudent(courseAdmin, "20260013",
-                                                     "S_NONE", report);
-        check(!result.success, "不存在的课程被拒绝");
+              "教师不能查看未任教班级学生的学期成绩");
     }
 
     std::cout << "\n========================================\n";

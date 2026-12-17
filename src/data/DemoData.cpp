@@ -56,9 +56,12 @@ void seed(RepositoryData &data)
                                     std::vector<std::string>{"C2601"}));
 
     // ---------- 科目 ----------
+    // 大学按学期开课：公共课（高等数学、大学英语）贯穿两学期，
+    // 专业课程每学期不同（第一学期 C++程序设计，第二学期 数据结构）。
     data.subjects.push_back(Subject("S_MATH", "高等数学", 100, 60, 5.0));
     data.subjects.push_back(Subject("S_ENG", "大学英语", 100, 60, 3.0));
     data.subjects.push_back(Subject("S_CS", "C++程序设计", 100, 60, 4.0));
+    data.subjects.push_back(Subject("S_DS", "数据结构", 100, 60, 4.0));
 
     // ---------- 学期成绩批次（每学期每门课程一份课程成绩，不分学期） ----------
     data.exams.push_back(Exam("E_T1", "2026-2027学年第一学期",
@@ -66,7 +69,7 @@ void seed(RepositoryData &data)
                               std::vector<std::string>{"S_MATH", "S_ENG", "S_CS"}));
     data.exams.push_back(Exam("E_T2", "2026-2027学年第二学期",
                               "2027-07-01",
-                              std::vector<std::string>{"S_MATH", "S_ENG", "S_CS"}));
+                              std::vector<std::string>{"S_MATH", "S_ENG", "S_DS"}));
 
     // ---------- 学生 ----------
     addStudent(data, "20260001", "学生甲", "男", "C2601", "00000000000");
@@ -132,33 +135,33 @@ void seed(RepositoryData &data)
     // ---------- 成绩：软件2601 第二学期 ----------
     addScore(data, "20260001", "E_T2", "S_MATH", 92);
     addScore(data, "20260001", "E_T2", "S_ENG", 88);
-    addScore(data, "20260001", "E_T2", "S_CS", 94);
+    addScore(data, "20260001", "E_T2", "S_DS", 94);
     addScore(data, "20260002", "E_T2", "S_MATH", 81);
     addScore(data, "20260002", "E_T2", "S_ENG", 84);
-    addScore(data, "20260002", "E_T2", "S_CS", 75);
+    addScore(data, "20260002", "E_T2", "S_DS", 75);
     addScore(data, "20260003", "E_T2", "S_MATH", 96);
     addScore(data, "20260003", "E_T2", "S_ENG", 98);
-    addScore(data, "20260003", "E_T2", "S_CS", 91);
+    addScore(data, "20260003", "E_T2", "S_DS", 91);
     addScore(data, "20260004", "E_T2", "S_MATH", 60);
     addAbsent(data, "20260004", "E_T2", "S_ENG");
-    addScore(data, "20260004", "E_T2", "S_CS", 68);
+    addScore(data, "20260004", "E_T2", "S_DS", 68);
     addScore(data, "20260005", "E_T2", "S_MATH", 78);
     addScore(data, "20260005", "E_T2", "S_ENG", 74);
-    addScore(data, "20260005", "E_T2", "S_CS", 80);
+    addScore(data, "20260005", "E_T2", "S_DS", 80);
 
     // ---------- 成绩：软件2602 第二学期 ----------
     addScore(data, "20260011", "E_T2", "S_MATH", 85);
     addScore(data, "20260011", "E_T2", "S_ENG", 80);
-    addScore(data, "20260011", "E_T2", "S_CS", 93);
+    addScore(data, "20260011", "E_T2", "S_DS", 93);
     addScore(data, "20260012", "E_T2", "S_MATH", 83);
     addScore(data, "20260012", "E_T2", "S_ENG", 86);
-    addScore(data, "20260012", "E_T2", "S_CS", 82);
+    addScore(data, "20260012", "E_T2", "S_DS", 82);
     addScore(data, "20260013", "E_T2", "S_MATH", 66);
     addScore(data, "20260013", "E_T2", "S_ENG", 70);
-    addScore(data, "20260013", "E_T2", "S_CS", 60);
+    addScore(data, "20260013", "E_T2", "S_DS", 60);
     addScore(data, "20260014", "E_T2", "S_MATH", 90);
     addScore(data, "20260014", "E_T2", "S_ENG", 91);
-    addScore(data, "20260014", "E_T2", "S_CS", 95);
+    addScore(data, "20260014", "E_T2", "S_DS", 95);
 }
 
 } // namespace demo
