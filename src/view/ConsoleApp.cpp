@@ -46,7 +46,7 @@ void ConsoleApp::loginAndRun()
     std::string username, password;
     if (!readLine("账号: ", username))
         return;
-    if (!readLine("密码: ", password))
+    if (!readPassword("密码: ", password))
         return;
 
     const Account *account = 0;

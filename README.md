@@ -58,7 +58,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 # 运行（使用仓库内 data/ 与 reports/）
 powershell -ExecutionPolicy Bypass -File scripts\run.ps1
 
-# 验收测试（315 项）
+# 验收测试（317 项）
 powershell -ExecutionPolicy Bypass -File scripts\test.ps1
 
 # 自动演示（使用 build/demo-run/，不改 data/）
@@ -130,7 +130,7 @@ src/
   view/            ConsoleApp、ServiceContext、UserSession、StudentSession、
                    TeacherSession、AdminSession
   data/            DemoData
-tests/             acceptance.cpp（315 项检查）
+tests/             acceptance.cpp（317 项检查）
 logs/              操作日志和个人登录记录
 reports/           运行期生成的 HTML（默认不提交）
 exports/           按业务类别分目录导出的带 BOM UTF-8 TXT（默认不提交）
@@ -153,12 +153,13 @@ build/             编译产物与临时测试数据（不提交）
    不在导出层复制另一套计算公式。
 9. **Windows 文本编码稳定**：数据、导出、登录记录和演示输出统一写 UTF-8 BOM；
    加载时自动剥离 BOM，并继续兼容旧的无 BOM UTF-8 文件。
+10. **控制台交互体验优化**：三类角色菜单按业务分组显示（保留原编号）；所有子选择均支持 `0` 返回与回车沿用上次选中的班级/考试/科目；选学生支持序号/学号/姓名三种方式；录成绩、标缺考、学生编辑、排名切换、管理员数据维护均支持连续操作；交互模式下提供结果停留、密码星号掩码以及 HTML 报表一键浏览器打开提示。
 
 ## 文档
 
 - `docs/接口契约.md`：组内公共接口、文件格式、权限矩阵、待联调接口。
 - `docs/实验复用说明.md`：原实验文件/函数 → 新代码位置、保留/修改/原因/验证。
-- `docs/验收记录.md`：315 项测试、功能验收表、实际数字。
+- `docs/验收记录.md`：317 项测试、功能验收表、实际数字。
 - `docs/演示步骤.md`：账号、菜单路径、预期结果。
 - `docs/实验来源与Agent改造说明.md`：原实验人工版/AI 版路径、哈希与 Agent 改造标注。
 - `docs/综合实践报告.md` / `.docx`：按报告模板整理的个人部分。

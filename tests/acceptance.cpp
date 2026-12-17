@@ -265,16 +265,23 @@ int main()
     check(restoreStudent.success, "学生信息编辑结果可恢复");
 
     AcademicOverview academic;
-    Result academicResult = academics.assessStudent(student, "E_MID", academic);
+    Result midAcademicDenied =
+        academics.assessStudent(student, "E_MID", academic);
+    check(!midAcademicDenied.success &&
+              contains(midAcademicDenied.message, "期末"),
+          "期中考试不参与学生个人绩点计算");
+
+    Result academicResult =
+        academics.assessStudent(student, "E_FINAL", academic);
     check(academicResult.success && academic.complete,
-          "学生个人学业数据生成成功");
-    checkNear(academic.gpa, 1.0 / 3.0, 1e-9,
-              "个人绩点按三科 4.0 制分段平均");
-    check(academic.totalRank == 3 && academic.averageRank == 3 &&
-              academic.participantCount == 3,
-          "个人总分/平均分排名为 3 / 3 人");
-    check(academic.subjects.size() == 3 && academic.subjects[0].rank == 3,
-          "个人单科排名与班级排名一致");
+          "学生期末个人学业数据生成成功");
+    checkNear(academic.gpa, 4.0 / 3.0, 1e-9,
+              "个人期末绩点按三科 4.0 制分段平均");
+    check(academic.totalRank == 4 && academic.averageRank == 4 &&
+              academic.participantCount == 4,
+          "个人期末总分/平均分排名为 4 / 4 人");
+    check(academic.subjects.size() == 3 && academic.subjects[0].rank == 4,
+          "个人期末单科排名与班级排名一致");
 
     RankingResult studentRanking;
     check(rankings.build(student, "C2602", "E_MID", RankMetric::Subject,
@@ -290,35 +297,47 @@ int main()
           "学生不能查看其他班排名");
 
     AssessmentBoard assessment;
-    Result assessed =
+    Result midAssessDenied =
         academics.assessClass(teacher, "C2601", "E_MID", assessment);
-    check(assessed.success && assessment.rows.size() == 5,
-          "教师可生成完整班级学业评定");
+    check(!midAssessDenied.success &&
+              contains(midAssessDenied.message, "期末"),
+          "期中考试不参与班级学业预警与奖学金评定");
+
+    Result assessed =
+        academics.assessClass(teacher, "C2601", "E_FINAL", assessment);
+    check(assessed.success && assessment.rows.size() == 4 &&
+              assessment.excluded.size() == 1 &&
+              contains(assessment.excluded[0], "学生丁"),
+          "教师可生成期末班级学业评定，缺考学生单列排除");
     const AssessmentRow *firstScholar = 0;
-    const AssessmentRow *warningRow = 0;
+    const AssessmentRow *yellowRow = 0;
     for (size_t i = 0; i < assessment.rows.size(); ++i)
     {
         if (assessment.rows[i].studentId == "20260003")
             firstScholar = &assessment.rows[i];
-        if (assessment.rows[i].studentId == "20260004")
-            warningRow = &assessment.rows[i];
+        if (assessment.rows[i].studentId == "20260005")
+            yellowRow = &assessment.rows[i];
     }
     check(firstScholar != 0 &&
               firstScholar->scholarship == ScholarshipLevel::First,
-          "绩点高、无挂科、排名第一进入一等奖学金建议");
-    check(warningRow != 0 && warningRow->failedCount == 2 &&
-              warningRow->warning == WarningLevel::Red,
-          "绩点过低且挂科触发红色预警");
+          "期末绩点高、无挂科、排名第一进入一等奖学金建议");
+    check(yellowRow != 0 && yellowRow->warning == WarningLevel::Yellow,
+          "期末绩点偏低且排名靠后触发黄色预警");
     Result deniedAssessment =
-        academics.assessClass(student, "C2602", "E_MID", assessment);
+        academics.assessClass(student, "C2602", "E_FINAL", assessment);
     check(!deniedAssessment.success && contains(deniedAssessment.message, "越权"),
           "学生不能生成班级评定");
 
-    assessed = academics.assessClass(teacher, "C2602", "E_MID", assessment);
-    check(assessed.success && assessment.rows.size() == 3 &&
-              assessment.excluded.size() == 1 &&
-              contains(assessment.excluded[0], "学生壬"),
-          "缺考/未录入学生不参与学业评定并单列");
+    assessed = academics.assessClass(teacher, "C2602", "E_FINAL", assessment);
+    const AssessmentRow *orangeRow = 0;
+    for (size_t i = 0; i < assessment.rows.size(); ++i)
+    {
+        if (assessment.rows[i].studentId == "20260013")
+            orangeRow = &assessment.rows[i];
+    }
+    check(assessed.success && assessment.rows.size() == 4 &&
+              orangeRow != 0 && orangeRow->warning == WarningLevel::Orange,
+          "软件2602 期末评定中低绩点学生触发橙色预警");
 
     std::string personalExport;
     Result exported = exports.exportStudentReport(student, "S_MATH",
@@ -450,15 +469,16 @@ int main()
                   auditRows.size() == 1,
               "操作日志完整记录 ExportService 导出行为");
 
-        // 5. AcademicPolicy 策略可配置化验证
+        // 5. AcademicPolicy 策略可配置化验证（基于期末考试）
         AcademicPolicy strictPolicy;
-        strictPolicy.firstScholarshipGpa = 3.9;
-        strictPolicy.yellowGpaThreshold = 3.5;
+        strictPolicy.firstScholarshipGpa = 4.1;
+        strictPolicy.yellowGpaThreshold = 3.8;
         AcademicService strictAcademics(repo, rankings, strictPolicy);
         AssessmentBoard strictBoard;
-        check(strictAcademics.assessClass(teacher, "C2601", "E_MID", strictBoard)
+        check(strictAcademics
+                  .assessClass(teacher, "C2601", "E_FINAL", strictBoard)
                   .success,
-              "自定义 AcademicPolicy 评定执行成功");
+              "自定义 AcademicPolicy 期末评定执行成功");
         const AssessmentRow *strictTop = 0;
         const AssessmentRow *strictSecond = 0;
         for (size_t i = 0; i < strictBoard.rows.size(); ++i)

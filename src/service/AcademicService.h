@@ -154,6 +154,7 @@ public:
 
     double gradePointOf(int score, int fullMark, int passMark) const;
     static double scoreToGradePoint(int score, int fullMark, int passMark);
+    static bool isFinalExam(const Exam &exam);
 
 private:
     WarningLevel evaluateWarning(double gpa, int failedCount, int rank,

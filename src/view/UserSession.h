@@ -27,7 +27,8 @@ public:
           loginHistory_(ctx.loginHistory), accounts_(ctx.accounts),
           logs_(ctx.logs), dataAdmin_(ctx.dataAdmin), compare_(ctx.compare),
           importer_(ctx.importer), batchExports_(ctx.batchExports),
-          screen_(ctx.screen), backups_(ctx.backups) {}
+          screen_(ctx.screen), backups_(ctx.backups),
+          skipNextPause_(false) {}
 
     virtual ~UserSession() {}
 
@@ -40,17 +41,24 @@ protected:
 
     void printSessionHeader() const;
     bool handlePasswordChange() const;
-    bool chooseClass(std::string &classId) const;
-    bool chooseExam(std::string &examId) const;
-    bool chooseSubject(const std::string &examId, std::string &subjectId) const;
-    bool chooseAnySubject(std::string &subjectId) const;
+    bool chooseClass(std::string &classId);
+    bool chooseExam(std::string &examId);
+    bool chooseFinalExam(std::string &examId);
+    bool chooseSubject(const std::string &examId, std::string &subjectId);
+    bool chooseAnySubject(std::string &subjectId);
     bool chooseExamForSubject(const std::string &subjectId,
                               const std::string &prompt,
-                              std::string &examId) const;
-    bool chooseStudent(const std::string &classId,
-                       std::string &studentId) const;
+                              std::string &examId);
+    bool resolveStudentInput(const std::vector<const Student *> &students,
+                             const std::string &input,
+                             std::string &studentId,
+                             std::string &error) const;
+    bool chooseStudent(const std::string &classId, std::string &studentId,
+                       bool showList = true);
     void printRoster(const std::string &classId, const std::string &examId,
                      const std::string &subjectId) const;
+    void printAvailableFilterHints() const;
+    void offerOpenHtmlReport(const std::string &path) const;
 
     SessionUser user_;
     Repository &repo_;
@@ -72,6 +80,11 @@ protected:
     BatchExportService &batchExports_;
     ScreenService &screen_;
     BackupService &backups_;
+
+    std::string lastClassId_;
+    std::string lastExamId_;
+    std::string lastSubjectId_;
+    bool skipNextPause_;
 };
 
 } // namespace gradehub

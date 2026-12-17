@@ -25,8 +25,8 @@ protected:
 
 private:
     bool handleProfile() const;
-    bool handleAcademic() const;
-    bool handleExport() const;
+    bool handleAcademic();
+    bool handleExport();
     bool handleLoginHistory() const;
 };
 

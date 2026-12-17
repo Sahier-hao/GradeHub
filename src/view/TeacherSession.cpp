@@ -21,19 +21,22 @@ std::string TeacherSession::roleTitle() const
 
 void TeacherSession::printMenu() const
 {
+    std::cout << "【成绩录入】\n";
     std::cout << "  1. 录入 / 修正成绩\n";
+    std::cout << "  6. 标记 / 取消缺考\n";
+    std::cout << " 11. 批量导入本班成绩（TXT）\n";
+    std::cout << "【统计分析】\n";
     std::cout << "  2. 刷新排名（总分 / 平均分 / 单科，升降序）\n";
     std::cout << "  3. 班级统计（平均、最高、最低、及格率、五档分布）\n";
     std::cout << "  4. 生成可视化报表（饼图 + 分数段柱状图）\n";
     std::cout << "  5. 趋势与进步榜（个人 / 班级 / 两次考试对比）\n";
-    std::cout << "  6. 标记 / 取消缺考\n";
-    std::cout << "  7. 学生信息查询 / 检索 / 编辑\n";
-    std::cout << "  8. 批量导出班级数据\n";
     std::cout << "  9. 学业预警与奖学金建议\n";
-    std::cout << " 10. 修改登录密码\n";
-    std::cout << " 11. 批量导入本班成绩（TXT）\n";
     std::cout << " 12. 多条件组合筛选（多列排序）\n";
     std::cout << " 13. 任教班级横向对比\n";
+    std::cout << "【班级与账号】\n";
+    std::cout << "  7. 学生信息查询 / 检索 / 编辑\n";
+    std::cout << "  8. 批量导出班级数据\n";
+    std::cout << " 10. 修改登录密码\n";
     std::cout << "  0. 退出登录\n";
 }
 
@@ -75,7 +78,7 @@ bool TeacherSession::handle(int choice)
 
 bool TeacherSession::handleScoreEntry()
 {
-    std::string classId, examId, subjectId, studentId;
+    std::string classId, examId, subjectId;
     if (!chooseClass(classId))
         return true;
     if (!chooseExam(examId))
@@ -83,64 +86,82 @@ bool TeacherSession::handleScoreEntry()
     if (!chooseSubject(examId, subjectId))
         return true;
 
-    printRoster(classId, examId, subjectId);
-    if (!chooseStudent(classId, studentId))
-        return true;
-
-    const ScoreRecord *record = repo_.findScore(studentId, examId, subjectId);
-    std::cout << "\n当前记录：";
-    if (record == 0)
-        std::cout << "未录入\n";
-    else if (record->isNormal())
-        std::cout << record->getScore() << " 分\n";
-    else
-        std::cout << "缺考\n";
-
-    int score = 0;
-    if (!readInt("新成绩（0-100，输入 -1 取消）: ", score))
-        return false;
-    if (score == -1)
-        return true;
-
-    Result result = grades_.setScore(user_, classId, examId, studentId,
-                                     subjectId, score);
-    if (!result.success)
+    while (true)
     {
-        std::cout << "修改失败：" << result.message << "\n";
-        return true;
-    }
+        printRoster(classId, examId, subjectId);
+        std::string studentId;
+        if (!chooseStudent(classId, studentId, false))
+        {
+            skipNextPause_ = true;
+            return true;
+        }
 
-    std::cout << result.message << "\n";
-    StudentExamReport report;
-    Result query = grades_.queryForStudent(user_, studentId, examId, report);
-    if (query.success)
-        printStudentReport(report);
-    return true;
+        const ScoreRecord *record = repo_.findScore(studentId, examId, subjectId);
+        std::cout << "\n当前记录：";
+        if (record == 0)
+            std::cout << "未录入\n";
+        else if (record->isNormal())
+            std::cout << record->getScore() << " 分\n";
+        else
+            std::cout << "缺考\n";
+
+        int score = 0;
+        if (!readInt("新成绩（0-100，输入 -1 取消本次修改）: ", score))
+            return false;
+        if (score == -1)
+            continue;
+
+        Result result = grades_.setScore(user_, classId, examId, studentId,
+                                         subjectId, score);
+        if (!result.success)
+        {
+            std::cout << "修改失败：" << result.message << "\n";
+            continue;
+        }
+
+        std::cout << result.message << "\n";
+        StudentExamReport report;
+        Result query = grades_.queryForStudent(user_, studentId, examId, report);
+        if (query.success)
+            printStudentReport(report);
+    }
 }
 
-bool TeacherSession::chooseMetric(RankMetric &metric) const
+bool TeacherSession::chooseMetric(RankMetric &metric)
 {
     std::cout << "\n排名口径：\n"
               << "  1. 总分\n"
               << "  2. 平均分\n"
-              << "  3. 单科\n";
+              << "  3. 单科\n"
+              << "  0. 返回\n";
     int choice = 0;
-    if (!readIntInRange("请选择口径: ", 1, 3, choice))
+    if (!readIntInRange("请选择口径（0 返回）: ", 0, 3, choice))
         return false;
+    if (choice == 0)
+    {
+        skipNextPause_ = true;
+        return false;
+    }
     metric = choice == 1 ? RankMetric::Total
                          : (choice == 2 ? RankMetric::Average
                                         : RankMetric::Subject);
     return true;
 }
 
-bool TeacherSession::chooseOrder(SortOrder &order) const
+bool TeacherSession::chooseOrder(SortOrder &order)
 {
     std::cout << "\n展示顺序：\n"
               << "  1. 降序（高分在前）\n"
-              << "  2. 升序（低分在前，名次仍按降序固定）\n";
+              << "  2. 升序（低分在前，名次仍按降序固定）\n"
+              << "  0. 返回\n";
     int choice = 0;
-    if (!readIntInRange("请选择顺序: ", 1, 2, choice))
+    if (!readIntInRange("请选择顺序（0 返回）: ", 0, 2, choice))
         return false;
+    if (choice == 0)
+    {
+        skipNextPause_ = true;
+        return false;
+    }
     order = choice == 1 ? SortOrder::Descending : SortOrder::Ascending;
     return true;
 }
@@ -165,16 +186,50 @@ bool TeacherSession::handleRanking()
     if (!chooseOrder(order))
         return true;
 
-    RankingResult result;
-    Result build = rankings_.build(user_, classId, examId, metric, subjectId,
-                                   order, result);
-    if (!build.success)
+    while (true)
     {
-        std::cout << "排名失败：" << build.message << "\n";
-        return true;
+        RankingResult result;
+        Result build = rankings_.build(user_, classId, examId, metric,
+                                       subjectId, order, result);
+        if (!build.success)
+        {
+            std::cout << "排名失败：" << build.message << "\n";
+            return true;
+        }
+        printRanking(result);
+
+        std::cout << "\n快捷操作：  1. 切换升/降序    2. 切换排名口径    "
+                     "0. 返回教师菜单\n";
+        int action = 0;
+        if (!readIntInRange("请选择: ", 0, 2, action))
+            return false;
+        if (action == 0)
+        {
+            skipNextPause_ = true;
+            return true;
+        }
+        if (action == 1)
+        {
+            order = (order == SortOrder::Descending) ? SortOrder::Ascending
+                                                     : SortOrder::Descending;
+            continue;
+        }
+        RankMetric nextMetric = metric;
+        if (!chooseMetric(nextMetric))
+            continue;
+        std::string nextSubject = subjectId;
+        if (nextMetric == RankMetric::Subject)
+        {
+            if (!chooseSubject(examId, nextSubject))
+                continue;
+        }
+        else
+        {
+            nextSubject.clear();
+        }
+        metric = nextMetric;
+        subjectId = nextSubject;
     }
-    printRanking(result);
-    return true;
 }
 
 bool TeacherSession::handleStatistics()
@@ -227,6 +282,7 @@ bool TeacherSession::handleReport()
     }
     std::cout << "\n" << result.message << "\n"
               << "请用浏览器打开该 HTML 文件查看饼图、柱状图与统计数字。\n";
+    offerOpenHtmlReport(path);
     return true;
 }
 
@@ -254,7 +310,10 @@ bool TeacherSession::handleTrends()
         if (!readInt("请选择: ", choice))
             return false;
         if (choice == 0)
+        {
+            skipNextPause_ = true;
             return true;
+        }
 
         if (choice == 1)
         {
@@ -300,14 +359,18 @@ bool TeacherSession::handleTrends()
         }
         else if (choice == 4)
         {
-            std::string studentId;
-            if (!readLine("学号（直接回车只生成班级趋势）: ", studentId))
+            std::string rawInput;
+            if (!readLine("学号 / 姓名（直接回车只生成班级趋势）: ", rawInput))
                 return false;
-            studentId = trimText(studentId);
-            if (!studentId.empty())
+            rawInput = trimText(rawInput);
+            std::string studentId;
+            if (!rawInput.empty())
             {
-                const Student *student = repo_.findStudent(studentId);
-                if (student == 0 || student->getClassId() != classId)
+                std::vector<const Student *> classStudents =
+                    repo_.studentsOfClass(classId);
+                std::string resolveErr;
+                if (!resolveStudentInput(classStudents, rawInput, studentId,
+                                         resolveErr))
                 {
                     std::cout << "该学生不属于所选班级，无法生成趋势报表。\n";
                     continue;
@@ -318,10 +381,15 @@ bool TeacherSession::handleTrends()
             Result result = reports_.generateTrend(user_, classId, subjectId,
                                                    studentId, path);
             if (!result.success)
+            {
                 std::cout << "报表生成失败：" << result.message << "\n";
+            }
             else
+            {
                 std::cout << "\n" << result.message << "\n"
                           << "请用浏览器打开该 HTML 文件查看趋势折线、明细和进步榜。\n";
+                offerOpenHtmlReport(path);
+            }
         }
         else
         {
@@ -332,7 +400,7 @@ bool TeacherSession::handleTrends()
 
 bool TeacherSession::handleAbsence()
 {
-    std::string classId, examId, subjectId, studentId;
+    std::string classId, examId, subjectId;
     if (!chooseClass(classId))
         return true;
     if (!chooseExam(examId))
@@ -340,35 +408,41 @@ bool TeacherSession::handleAbsence()
     if (!chooseSubject(examId, subjectId))
         return true;
 
-    printRoster(classId, examId, subjectId);
-    if (!chooseStudent(classId, studentId))
-        return true;
+    while (true)
+    {
+        printRoster(classId, examId, subjectId);
+        std::string studentId;
+        if (!chooseStudent(classId, studentId, false))
+        {
+            skipNextPause_ = true;
+            return true;
+        }
 
-    const ScoreRecord *record = repo_.findScore(studentId, examId, subjectId);
-    std::cout << "\n当前状态：";
-    if (record == 0)
-        std::cout << "未录入\n";
-    else if (record->isNormal())
-        std::cout << "正常 " << record->getScore() << " 分\n";
-    else
-        std::cout << "缺考\n";
+        const ScoreRecord *record = repo_.findScore(studentId, examId, subjectId);
+        std::cout << "\n当前状态：";
+        if (record == 0)
+            std::cout << "未录入\n";
+        else if (record->isNormal())
+            std::cout << "正常 " << record->getScore() << " 分\n";
+        else
+            std::cout << "缺考\n";
 
-    std::cout << "  1. 标记缺考\n"
-              << "  2. 取消缺考（回到未录入）\n"
-              << "  0. 返回\n";
-    int action = 0;
-    if (!readIntInRange("请选择操作: ", 0, 2, action))
-        return false;
-    if (action == 0)
-        return true;
+        std::cout << "  1. 标记缺考\n"
+                  << "  2. 取消缺考（回到未录入）\n"
+                  << "  0. 取消本次操作\n";
+        int action = 0;
+        if (!readIntInRange("请选择操作: ", 0, 2, action))
+            return false;
+        if (action == 0)
+            continue;
 
-    Result result = grades_.setAbsent(user_, classId, examId, studentId,
-                                      subjectId, action == 1);
-    if (!result.success)
-        std::cout << "操作失败：" << result.message << "\n";
-    else
-        std::cout << result.message << "\n";
-    return true;
+        Result result = grades_.setAbsent(user_, classId, examId, studentId,
+                                          subjectId, action == 1);
+        if (!result.success)
+            std::cout << "操作失败：" << result.message << "\n";
+        else
+            std::cout << result.message << "\n";
+    }
 }
 
 bool TeacherSession::handleStudentManagement()
@@ -377,66 +451,133 @@ bool TeacherSession::handleStudentManagement()
     if (!chooseClass(classId))
         return true;
 
-    std::string keyword;
-    if (!readLine("检索关键字（学号/姓名/性别/电话，直接回车列出全部）: ",
-                  keyword))
-        return false;
-
-    std::vector<const Student *> matches;
-    Result searched = students_.searchStudents(user_, classId, keyword, matches);
-    if (!searched.success)
+    while (true)
     {
-        std::cout << "检索失败：" << searched.message << "\n";
-        return true;
+        const ClassGroup *cls = repo_.findClass(classId);
+        printHeader("学生信息查询 / 检索 / 编辑");
+        std::cout << "当前班级："
+                  << (cls != 0 ? cls->getName() : classId) << "（" << classId
+                  << "）\n"
+                  << "  1. 查看全部学生 / 按关键字模糊检索\n"
+                  << "  2. 连续编辑学生信息（输入 0 结束编辑）\n"
+                  << "  3. 切换班级\n"
+                  << "  0. 返回教师菜单\n";
+
+        int action = 0;
+        if (!readIntInRange("请选择操作: ", 0, 3, action))
+            return false;
+        if (action == 0)
+        {
+            skipNextPause_ = true;
+            return true;
+        }
+
+        if (action == 3)
+        {
+            std::string nextClass;
+            if (chooseClass(nextClass))
+                classId = nextClass;
+            continue;
+        }
+
+        if (action == 1)
+        {
+            std::string keyword;
+            if (!readLine("检索关键字（学号/姓名/性别/电话，直接回车列出全部）: ",
+                          keyword))
+                return false;
+
+            std::vector<const Student *> matches;
+            Result searched =
+                students_.searchStudents(user_, classId, keyword, matches);
+            if (!searched.success)
+                std::cout << "检索失败：" << searched.message << "\n";
+            else
+                printStudentList(matches, "学生检索结果");
+            continue;
+        }
+
+        // 选项 2：连续编辑学生信息，每次编辑后自动刷新列表并继续下一名，直到输入 0 结束。
+        while (true)
+        {
+            std::vector<const Student *> allStudents;
+            Result listed = students_.listStudents(user_, classId, allStudents);
+            if (!listed.success)
+            {
+                std::cout << "读取班级名单失败：" << listed.message << "\n";
+                break;
+            }
+            printStudentList(allStudents, "当前班级学生列表");
+            if (allStudents.empty())
+                break;
+
+            std::string studentId;
+            while (true)
+            {
+                std::string input;
+                if (!readLine("请输入要编辑的序号 / 学号 / 姓名（输入 0 结束编辑）: ",
+                              input))
+                    return false;
+                input = trimText(input);
+                if (input == "0")
+                {
+                    studentId.clear();
+                    break;
+                }
+                if (input.empty())
+                    continue;
+                std::string resolveErr;
+                if (resolveStudentInput(allStudents, input, studentId,
+                                        resolveErr))
+                    break;
+                std::cout << resolveErr << "\n";
+            }
+            if (studentId.empty())
+                break;
+
+            StudentProfile profile;
+            Result profileResult =
+                students_.getStudentProfile(user_, studentId, profile);
+            if (!profileResult.success)
+            {
+                std::cout << "读取学生档案失败：" << profileResult.message
+                          << "\n";
+                continue;
+            }
+            const Student &current = profile.student;
+
+            std::cout << "\n当前信息：\n"
+                      << "学号：" << current.getId() << "（不可修改）\n"
+                      << "姓名：" << current.getName() << "\n"
+                      << "性别：" << current.getGender() << "\n"
+                      << "年级：" << current.getGrade() << "（随班级备案）\n"
+                      << "班级：" << profile.classGroup.getName()
+                      << "（不可在此迁移）\n"
+                      << "联系方式：" << current.getPhone() << "\n";
+
+            std::string name, gender, phone;
+            if (!readLine("新姓名（直接回车保持不变）: ", name))
+                return false;
+            if (!readLine("新性别（男/女/其他，直接回车保持不变）: ", gender))
+                return false;
+            if (!readLine("新联系方式（直接回车保持不变）: ", phone))
+                return false;
+            if (trimText(name).empty())
+                name = current.getName();
+            if (trimText(gender).empty())
+                gender = current.getGender();
+            if (trimText(phone).empty())
+                phone = current.getPhone();
+
+            Student updated(current.getId(), name, gender, current.getGrade(),
+                            current.getClassId(), phone);
+            Result result = students_.updateStudent(user_, updated);
+            if (!result.success)
+                std::cout << "修改失败：" << result.message << "\n";
+            else
+                std::cout << result.message << "\n";
+        }
     }
-    printStudentList(matches, "学生检索结果");
-    if (matches.empty())
-        return true;
-
-    std::string studentId;
-    if (!chooseStudent(classId, studentId))
-        return true;
-    StudentProfile profile;
-    Result profileResult =
-        students_.getStudentProfile(user_, studentId, profile);
-    if (!profileResult.success)
-    {
-        std::cout << "读取学生档案失败：" << profileResult.message << "\n";
-        return true;
-    }
-    const Student &current = profile.student;
-
-    std::cout << "\n当前信息：\n"
-              << "学号：" << current.getId() << "（不可修改）\n"
-              << "姓名：" << current.getName() << "\n"
-              << "性别：" << current.getGender() << "\n"
-              << "年级：" << current.getGrade() << "（随班级备案）\n"
-              << "班级：" << profile.classGroup.getName()
-              << "（不可在此迁移）\n"
-              << "联系方式：" << current.getPhone() << "\n";
-
-    std::string name, gender, phone;
-    if (!readLine("新姓名（直接回车保持不变）: ", name))
-        return false;
-    if (!readLine("新性别（男/女/其他，直接回车保持不变）: ", gender))
-        return false;
-    if (!readLine("新联系方式（直接回车保持不变）: ", phone))
-        return false;
-    if (trimText(name).empty())
-        name = current.getName();
-    if (trimText(gender).empty())
-        gender = current.getGender();
-    if (trimText(phone).empty())
-        phone = current.getPhone();
-
-    Student updated(current.getId(), name, gender, current.getGrade(),
-                    current.getClassId(), phone);
-    Result result = students_.updateStudent(user_, updated);
-    if (!result.success)
-        std::cout << "修改失败：" << result.message << "\n";
-    else
-        std::cout << result.message << "\n";
-    return true;
 }
 
 bool TeacherSession::handleExports()
@@ -455,7 +596,10 @@ bool TeacherSession::handleExports()
     if (!readIntInRange("请选择: ", 0, 4, choice))
         return false;
     if (choice == 0)
+    {
+        skipNextPause_ = true;
         return true;
+    }
 
     std::string examId, path;
     if (choice >= 2 && !chooseExam(examId))
@@ -483,7 +627,7 @@ bool TeacherSession::handleAssessments()
     std::string classId, examId;
     if (!chooseClass(classId))
         return true;
-    if (!chooseExam(examId))
+    if (!chooseFinalExam(examId))
         return true;
 
     AssessmentBoard board;
@@ -521,6 +665,7 @@ bool TeacherSession::handleScreen()
     ScreenFilter filter;
     std::string input;
 
+    printAvailableFilterHints();
     if (!readLine("班级编号（空=全部任教班级）: ", input))
         return true;
     if (!trimText(input).empty())

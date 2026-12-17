@@ -6,6 +6,7 @@
 
 #include <cerrno>
 #include <cstdio>
+#include <cstdlib>
 #include <algorithm>
 #include <vector>
 
@@ -397,6 +398,52 @@ bool renameFile(const std::string &from, const std::string &to)
 #else
     // POSIX rename 本身就是原子替换。
     return std::rename(from.c_str(), to.c_str()) == 0;
+#endif
+}
+
+bool openInBrowser(const std::string &path)
+{
+    if (path.empty())
+        return false;
+#ifdef _WIN32
+    std::wstring wide = utf8ToWide(path);
+    if (wide.empty())
+        return false;
+
+    // 转为规范绝对路径，避免相对路径或正斜杠导致 cmd /c start 定位失败。
+    DWORD needed = GetFullPathNameW(wide.c_str(), 0, 0, 0);
+    std::wstring target = wide;
+    if (needed > 0)
+    {
+        std::vector<wchar_t> buf(static_cast<size_t>(needed) + 1);
+        DWORD written = GetFullPathNameW(wide.c_str(), needed, &buf[0], 0);
+        if (written > 0 && written < needed)
+            target = std::wstring(&buf[0]);
+    }
+
+    std::wstring command = L"cmd.exe /c start \"\" \"" + target + L"\"";
+    std::vector<wchar_t> mutableCmd(command.begin(), command.end());
+    mutableCmd.push_back(L'\0');
+
+    STARTUPINFOW si;
+    ZeroMemory(&si, sizeof(si));
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi;
+    ZeroMemory(&pi, sizeof(pi));
+
+    BOOL ok = CreateProcessW(0, &mutableCmd[0], 0, 0, FALSE, CREATE_NO_WINDOW,
+                             0, 0, &si, &pi);
+    if (!ok)
+        return false;
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return true;
+#elif defined(__APPLE__)
+    std::string cmd = "open \"" + path + "\" >/dev/null 2>&1 &";
+    return std::system(cmd.c_str()) == 0;
+#else
+    std::string cmd = "xdg-open \"" + path + "\" >/dev/null 2>&1 &";
+    return std::system(cmd.c_str()) == 0;
 #endif
 }
 

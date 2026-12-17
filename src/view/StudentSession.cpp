@@ -18,10 +18,12 @@ std::string StudentSession::roleTitle() const
 
 void StudentSession::printMenu() const
 {
+    std::cout << "【学业查询】\n";
     std::cout << "  1. 查看指定考试成绩（各科、总分、平均分）\n";
     std::cout << "  2. 查看个人成绩趋势\n";
     std::cout << "  3. 查看个人信息\n";
     std::cout << "  4. 查看绩点与班级排名\n";
+    std::cout << "【导出与账号】\n";
     std::cout << "  5. 导出个人成绩报表\n";
     std::cout << "  6. 查看个人登录记录\n";
     std::cout << "  7. 修改登录密码\n";
@@ -94,10 +96,10 @@ bool StudentSession::handleProfile() const
     return true;
 }
 
-bool StudentSession::handleAcademic() const
+bool StudentSession::handleAcademic()
 {
     std::string examId;
-    if (!chooseExam(examId))
+    if (!chooseFinalExam(examId))
         return true;
 
     AcademicOverview overview;
@@ -111,7 +113,7 @@ bool StudentSession::handleAcademic() const
     return true;
 }
 
-bool StudentSession::handleExport() const
+bool StudentSession::handleExport()
 {
     std::cout << "\n导出范围：\n"
               << "  1. 全部成绩\n"
@@ -121,7 +123,10 @@ bool StudentSession::handleExport() const
     if (!readIntInRange("请选择: ", 0, 2, choice))
         return false;
     if (choice == 0)
+    {
+        skipNextPause_ = true;
         return true;
+    }
 
     std::string subjectId;
     if (choice == 2 && !chooseAnySubject(subjectId))

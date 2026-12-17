@@ -23,10 +23,16 @@ namespace gradehub
 void printRule(char ch = '=', int width = 68);
 void printHeader(const std::string &title);
 
+bool isInteractiveStdin();
+void pauseIfInteractive(const std::string &prompt = "\n按回车键返回菜单...");
+
 bool readLine(const std::string &prompt, std::string &out);
+bool readPassword(const std::string &prompt, std::string &out);
 bool readInt(const std::string &prompt, int &out);
 bool readIntInRange(const std::string &prompt, int minValue, int maxValue,
                     int &out);
+bool readChoiceOrDefault(const std::string &prompt, int minValue, int maxValue,
+                         int defaultValue, int &out);
 
 std::string scoreStatusText(bool hasRecord, ScoreStatus status);
 std::string signedNumber(int value);

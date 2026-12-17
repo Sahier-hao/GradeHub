@@ -4,9 +4,17 @@
 
 #include "ConsoleUtil.h"
 
+#include <cstdio>
 #include <exception>
 #include <iostream>
 #include <sstream>
+
+#ifdef _WIN32
+#include <conio.h>
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
 
 #include "../core/TextUtil.h"
 
@@ -24,6 +32,23 @@ void printHeader(const std::string &title)
     printRule('-');
 }
 
+bool isInteractiveStdin()
+{
+#ifdef _WIN32
+    return _isatty(_fileno(stdin)) != 0;
+#else
+    return isatty(STDIN_FILENO) != 0;
+#endif
+}
+
+void pauseIfInteractive(const std::string &prompt)
+{
+    if (!isInteractiveStdin())
+        return;
+    std::string ignored;
+    readLine(prompt, ignored);
+}
+
 bool readLine(const std::string &prompt, std::string &out)
 {
     std::cout << prompt;
@@ -33,6 +58,56 @@ bool readLine(const std::string &prompt, std::string &out)
     if (!out.empty() && out[out.size() - 1] == '\r')
         out.erase(out.size() - 1);
     return true;
+}
+
+bool readPassword(const std::string &prompt, std::string &out)
+{
+    if (!isInteractiveStdin())
+        return readLine(prompt, out);
+
+#ifdef _WIN32
+    std::cout << prompt;
+    std::cout.flush();
+    out.clear();
+    while (true)
+    {
+        int ch = _getch();
+        if (ch == 3) // Ctrl+C
+        {
+            std::cout << "\n";
+            return false;
+        }
+        if (ch == '\r' || ch == '\n')
+        {
+            std::cout << "\n";
+            return true;
+        }
+        if (ch == 0 || ch == 224)
+        {
+            // 方向键/功能键会产生双字节扫描码，丢弃第二字节。
+            _getch();
+            continue;
+        }
+        if (ch == '\b' || ch == 127)
+        {
+            if (!out.empty())
+            {
+                out.erase(out.size() - 1);
+                std::cout << "\b \b";
+                std::cout.flush();
+            }
+            continue;
+        }
+        if (ch >= 32 && ch <= 126)
+        {
+            out.push_back(static_cast<char>(ch));
+            std::cout << '*';
+            std::cout.flush();
+        }
+    }
+#else
+    return readLine(prompt, out);
+#endif
 }
 
 bool readInt(const std::string &prompt, int &out)
@@ -80,6 +155,46 @@ bool readIntInRange(const std::string &prompt, int minValue, int maxValue,
             return true;
         }
         std::cout << "请输入 " << minValue << " - " << maxValue << " 之间的数字。\n";
+    }
+}
+
+bool readChoiceOrDefault(const std::string &prompt, int minValue, int maxValue,
+                         int defaultValue, int &out)
+{
+    bool hasDefault = defaultValue >= minValue && defaultValue <= maxValue;
+    while (true)
+    {
+        std::string line;
+        if (!readLine(prompt, line))
+            return false;
+        line = trimText(line);
+        if (line.empty())
+        {
+            if (hasDefault)
+            {
+                out = defaultValue;
+                return true;
+            }
+            std::cout << "请输入 " << minValue << " - " << maxValue
+                      << " 之间的数字。\n";
+            continue;
+        }
+        try
+        {
+            size_t used = 0;
+            int value = std::stoi(line, &used);
+            if (used == line.size() && value >= minValue && value <= maxValue)
+            {
+                out = value;
+                return true;
+            }
+        }
+        catch (const std::exception &)
+        {
+            // 落到统一提示。
+        }
+        std::cout << "请输入 " << minValue << " - " << maxValue
+                  << " 之间的数字。\n";
     }
 }
 
@@ -372,11 +487,12 @@ void printStudentList(const std::vector<const Student *> &students,
                       const std::string &title)
 {
     printHeader(title);
-    std::cout << padRight("学号", 14) << padRight("姓名", 14)
-              << padRight("性别", 8) << "联系方式\n";
+    std::cout << padRight("序号", 6) << padRight("学号", 14)
+              << padRight("姓名", 14) << padRight("性别", 8) << "联系方式\n";
     for (size_t i = 0; i < students.size(); ++i)
     {
-        std::cout << padRight(students[i]->getId(), 14)
+        std::cout << padRight(std::to_string(i + 1), 6)
+                  << padRight(students[i]->getId(), 14)
                   << padRight(students[i]->getName(), 14)
                   << padRight(students[i]->getGender(), 8)
                   << students[i]->getPhone() << "\n";

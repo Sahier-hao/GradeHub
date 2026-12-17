@@ -37,8 +37,8 @@ private:
     bool handleScreen();
     bool handleCompare();
 
-    bool chooseMetric(RankMetric &metric) const;
-    bool chooseOrder(SortOrder &order) const;
+    bool chooseMetric(RankMetric &metric);
+    bool chooseOrder(SortOrder &order);
 };
 
 } // namespace gradehub

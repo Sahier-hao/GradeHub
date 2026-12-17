@@ -11,6 +11,7 @@
 #include <cmath>
 #include <sstream>
 
+#include "../core/TextUtil.h"
 #include "AccessGuard.h"
 
 namespace gradehub
@@ -110,6 +111,12 @@ double AcademicService::scoreToGradePoint(int score, int fullMark,
                                        AcademicPolicy());
 }
 
+bool AcademicService::isFinalExam(const Exam &exam)
+{
+    return exam.getName().find("期末") != std::string::npos ||
+           toLowerAscii(exam.getId()).find("final") != std::string::npos;
+}
+
 WarningLevel AcademicService::evaluateWarning(double gpa, int failedCount,
                                               int rank,
                                               int participantCount) const
@@ -171,6 +178,9 @@ Result AcademicService::assessStudent(const SessionUser &user,
         return Result::fail("学生所在班级不存在");
     if (exam == 0)
         return Result::fail("考试不存在: " + examId);
+    if (!isFinalExam(*exam))
+        return Result::fail(
+            "绩点计算与学业预警/奖学金评定仅基于期末考试，期中考试不参与评定");
 
     out.studentId = student->getId();
     out.studentName = student->getName();
@@ -232,8 +242,8 @@ Result AcademicService::assessStudent(const SessionUser &user,
     out.gpa = subjectIds.empty()
                   ? 0.0
                   : pointSum / static_cast<double>(subjectIds.size());
-    out.note = "绩点为各科 4.0 制分段值的不加权平均；排名复用班级 1、1、3 规则；"
-               "缺考或未录入不进入总分/平均分排名。";
+    out.note = "仅基于期末考试计算；绩点为各科 4.0 制分段值的不加权平均；"
+               "排名复用班级 1、1、3 规则；缺考或未录入不进入总分/平均分排名。";
     return Result::ok();
 }
 
@@ -252,6 +262,9 @@ Result AcademicService::assessClass(const SessionUser &user,
     const Exam *exam = repo_.findExam(examId);
     if (exam == 0)
         return Result::fail("考试不存在: " + examId);
+    if (!isFinalExam(*exam))
+        return Result::fail(
+            "绩点计算与学业预警/奖学金评定仅基于期末考试，期中考试不参与评定");
 
     out.classId = cls->getId();
     out.className = cls->getName();
@@ -322,9 +335,9 @@ Result AcademicService::assessClass(const SessionUser &user,
     }
 
     std::stable_sort(out.rows.begin(), out.rows.end(), assessmentOrder);
-    out.note = "仅评定该考试所有科目均有正常成绩的学生。红色预警：挂科≥3 或 "
-               "绩点<1.0；橙色：挂科=2 或绩点<2.0；黄色：挂科=1、绩点<2.5 "
-               "或排名处于后 20%。奖学金要求无挂科，按绩点与班级排名分档。";
+    out.note = "仅基于期末考试评定，且仅纳入所有科目均有正常成绩的学生。红色预警："
+               "挂科≥3 或绩点<1.0；橙色：挂科=2 或绩点<2.0；黄色：挂科=1、"
+               "绩点<2.5 或排名处于后 20%。奖学金要求无挂科，按绩点与班级排名分档。";
     return Result::ok();
 }
 

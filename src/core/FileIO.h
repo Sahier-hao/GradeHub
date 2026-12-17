@@ -44,6 +44,9 @@ bool listDirectories(const std::string &dir, std::vector<std::string> &out,
 bool removeFile(const std::string &path);
 bool renameFile(const std::string &from, const std::string &to);
 
+// 使用系统默认浏览器或关联程序打开指定文件（报表预览用）。
+bool openInBrowser(const std::string &path);
+
 } // namespace fileio
 } // namespace gradehub
 
