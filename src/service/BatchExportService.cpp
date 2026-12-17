@@ -4,31 +4,14 @@
 
 #include "BatchExportService.h"
 
-#include <ctime>
 #include <sstream>
 
 #include "../core/FileIO.h"
+#include "../core/TextUtil.h"
 #include "ExportService.h"
 
 namespace gradehub
 {
-
-namespace
-{
-
-std::string nowStamp()
-{
-    std::time_t current = std::time(0);
-    std::tm *local = std::localtime(&current);
-    if (local == 0)
-        return "unknown_time";
-    char buffer[32];
-    if (std::strftime(buffer, sizeof(buffer), "%Y%m%d_%H%M%S", local) == 0)
-        return "unknown_time";
-    return buffer;
-}
-
-} // namespace
 
 BatchExportService::BatchExportService(const Repository &repo,
                                        const RankingService &rankings,
@@ -196,12 +179,13 @@ Result BatchExportService::exportOperationLogs(
     std::string dir = exportDir_ + "/操作日志";
     if (!fileio::ensureDirectory(dir, error))
         return Result::fail("无法创建导出目录：" + error);
-    std::string path = dir + "/操作日志_" + nowStamp() + ".txt";
+    std::string stamp = formatNowStamp();
+    std::string path = dir + "/操作日志_" + stamp + ".txt";
     int suffix = 2;
     while (fileio::pathExists(path))
     {
         std::ostringstream candidate;
-        candidate << dir << "/操作日志_" << nowStamp() << "_" << suffix++ << ".txt";
+        candidate << dir << "/操作日志_" << stamp << "_" << suffix++ << ".txt";
         path = candidate.str();
     }
 

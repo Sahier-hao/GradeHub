@@ -2,8 +2,8 @@
 //  AcademicService.h
 //  说明：（一）4 学生查看个人绩点与班级排名；
 //        （五）2 按绩点、挂科数和班级排名评定学业预警与奖学金建议。
-//        绩点采用 4.0 制分段：90-100=4.0、80-89=3.0、
-//        70-79=2.0、60-69=1.0、低于及格线=0.0。
+//        评定阈值抽象为可注入的 AcademicPolicy 策略对象，默认采用课程
+//        4.0 制分段与三色预警/三档奖学金规则，支持按需定制不同教务规则。
 // ============================================================
 
 #ifndef GRADEHUB_SERVICE_ACADEMICSERVICE_H
@@ -34,6 +34,43 @@ enum class ScholarshipLevel
     Third,
     Second,
     First
+};
+
+// 学业评定策略配置：解耦硬编码阈值，默认参数与课程基准规则一致。
+struct AcademicPolicy
+{
+    // 百分制折算 4.0 绩点分段下限
+    int gpaBand4;
+    int gpaBand3;
+    int gpaBand2;
+    int gpaBand1;
+
+    // 预警阈值
+    int redFailedCount;
+    double redGpaThreshold;
+    int orangeFailedCount;
+    double orangeGpaThreshold;
+    int yellowFailedCount;
+    double yellowGpaThreshold;
+    double yellowBottomRatio;
+
+    // 奖学金阈值（均要求 0 挂科）
+    double firstScholarshipGpa;
+    double firstScholarshipTopRatio;
+    double secondScholarshipGpa;
+    double secondScholarshipTopRatio;
+    double thirdScholarshipGpa;
+    double thirdScholarshipTopRatio;
+
+    AcademicPolicy()
+        : gpaBand4(90), gpaBand3(80), gpaBand2(70), gpaBand1(60),
+          redFailedCount(3), redGpaThreshold(1.0),
+          orangeFailedCount(2), orangeGpaThreshold(2.0),
+          yellowFailedCount(1), yellowGpaThreshold(2.5),
+          yellowBottomRatio(0.20),
+          firstScholarshipGpa(3.5), firstScholarshipTopRatio(0.10),
+          secondScholarshipGpa(3.0), secondScholarshipTopRatio(0.30),
+          thirdScholarshipGpa(2.5), thirdScholarshipTopRatio(0.50) {}
 };
 
 std::string warningLevelText(WarningLevel level);
@@ -103,8 +140,9 @@ struct AssessmentBoard
 class AcademicService
 {
 public:
-    AcademicService(const Repository &repo, const RankingService &rankings)
-        : repo_(repo), rankings_(rankings) {}
+    AcademicService(const Repository &repo, const RankingService &rankings,
+                    const AcademicPolicy &policy = AcademicPolicy())
+        : repo_(repo), rankings_(rankings), policy_(policy) {}
 
     Result assessStudent(const SessionUser &user, const std::string &examId,
                          AcademicOverview &out) const;
@@ -112,11 +150,20 @@ public:
     Result assessClass(const SessionUser &user, const std::string &classId,
                        const std::string &examId, AssessmentBoard &out) const;
 
+    const AcademicPolicy &policy() const { return policy_; }
+
+    double gradePointOf(int score, int fullMark, int passMark) const;
     static double scoreToGradePoint(int score, int fullMark, int passMark);
 
 private:
+    WarningLevel evaluateWarning(double gpa, int failedCount, int rank,
+                                 int participantCount) const;
+    ScholarshipLevel evaluateScholarship(double gpa, int failedCount, int rank,
+                                         int participantCount) const;
+
     const Repository &repo_;
     const RankingService &rankings_;
+    AcademicPolicy policy_;
 };
 
 } // namespace gradehub

@@ -43,7 +43,14 @@ std::wstring utf8ToWide(const std::string &text)
 FILE *openFile(const std::string &path, const wchar_t *mode)
 {
     std::wstring wide = utf8ToWide(path);
+#ifdef _MSC_VER
+    FILE *fp = 0;
+    if (_wfopen_s(&fp, wide.c_str(), mode) != 0)
+        return 0;
+    return fp;
+#else
     return _wfopen(wide.c_str(), mode);
+#endif
 }
 
 std::string wideToUtf8(const wchar_t *text)
@@ -306,6 +313,61 @@ bool listFiles(const std::string &dir, const std::string &suffix,
             if (!isDirectory(path))
                 out.push_back(path);
         }
+    }
+    closedir(handle);
+#endif
+
+    std::sort(out.begin(), out.end());
+    return true;
+}
+
+bool listDirectories(const std::string &dir, std::vector<std::string> &out,
+                     std::string &error)
+{
+    out.clear();
+    error.clear();
+    if (!isDirectory(dir))
+        return true;
+
+#ifdef _WIN32
+    std::wstring wideDir = utf8ToWide(dir);
+    std::wstring pattern = wideDir + L"\\*";
+    WIN32_FIND_DATAW data;
+    HANDLE handle = FindFirstFileW(pattern.c_str(), &data);
+    if (handle == INVALID_HANDLE_VALUE)
+    {
+        error = "无法列出目录: " + dir;
+        return false;
+    }
+    while (true)
+    {
+        bool isDir = (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+        if (isDir)
+        {
+            std::string name = wideToUtf8(data.cFileName);
+            if (name != "." && name != "..")
+                out.push_back(dir + "/" + name);
+        }
+        if (FindNextFileW(handle, &data) == 0)
+            break;
+    }
+    FindClose(handle);
+#else
+    DIR *handle = opendir(dir.c_str());
+    if (handle == 0)
+    {
+        error = "无法列出目录: " + dir;
+        return false;
+    }
+    struct dirent *entry = 0;
+    while ((entry = readdir(handle)) != 0)
+    {
+        std::string name = entry->d_name;
+        if (name == "." || name == "..")
+            continue;
+        std::string path = dir + "/" + name;
+        if (isDirectory(path))
+            out.push_back(path);
     }
     closedir(handle);
 #endif

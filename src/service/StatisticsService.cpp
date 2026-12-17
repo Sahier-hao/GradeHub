@@ -11,6 +11,8 @@
 
 #include <sstream>
 
+#include "AccessGuard.h"
+
 namespace gradehub
 {
 
@@ -58,28 +60,6 @@ Distribution makeDistribution(const std::vector<int> &scores)
     return d;
 }
 
-namespace
-{
-
-Result checkTeacherScope(const Repository &repo, const SessionUser &user,
-                         const std::string &classId)
-{
-    if (repo.findClass(classId) == 0)
-        return Result::fail("班级不存在: " + classId);
-    if (user.isAdmin())
-        return Result::ok();
-    if (!user.isTeacher())
-        return Result::fail("越权：该操作仅限教师或管理员");
-    const Teacher *teacher = repo.findTeacher(user.linkId);
-    if (teacher == 0)
-        return Result::fail("教师信息不存在: " + user.linkId);
-    if (!teacher->teaches(classId))
-        return Result::fail("越权：您不任教该班级");
-    return Result::ok();
-}
-
-} // namespace
-
 Result StatisticsService::compute(const SessionUser &user,
                                   const std::string &classId,
                                   const std::string &examId,
@@ -88,7 +68,7 @@ Result StatisticsService::compute(const SessionUser &user,
 {
     out = SubjectStatistics();
 
-    Result access = checkTeacherScope(repo_, user, classId);
+    Result access = access::requireTeacherOrAdminForClass(repo_, user, classId);
     if (!access.success)
         return access;
 

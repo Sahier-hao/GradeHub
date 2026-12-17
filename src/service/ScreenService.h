@@ -12,6 +12,7 @@
 
 #include "../core/Repository.h"
 #include "../core/Result.h"
+#include "ILogger.h"
 #include "SessionUser.h"
 
 namespace gradehub
@@ -58,7 +59,8 @@ struct ScreenSortKey
 class ScreenService
 {
 public:
-    explicit ScreenService(const Repository &repo) : repo_(repo) {}
+    explicit ScreenService(const Repository &repo, ILogger *logger = 0)
+        : repo_(repo), logger_(logger) {}
 
     Result screen(const SessionUser &user, const ScreenFilter &filter,
                   const std::vector<ScreenSortKey> &sortKeys,
@@ -75,8 +77,12 @@ public:
 private:
     bool classVisible(const SessionUser &user,
                       const std::string &classId) const;
+    void logEvent(const SessionUser &user, const std::string &action,
+                  const std::string &target, const std::string &result,
+                  const std::string &detail) const;
 
     const Repository &repo_;
+    ILogger *logger_;
 };
 
 } // namespace gradehub

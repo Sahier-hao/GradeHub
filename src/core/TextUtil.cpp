@@ -4,6 +4,7 @@
 
 #include "TextUtil.h"
 
+#include <ctime>
 #include <iomanip>
 #include <sstream>
 
@@ -52,6 +53,78 @@ bool hasUtf8Bom(const std::string &text)
 std::string ensureUtf8Bom(const std::string &text)
 {
     return hasUtf8Bom(text) ? text : utf8Bom() + text;
+}
+
+std::string sanitizeTsvField(const std::string &text)
+{
+    std::string out = text;
+    for (size_t i = 0; i < out.size(); ++i)
+    {
+        if (out[i] == '\t' || out[i] == '\r' || out[i] == '\n')
+            out[i] = ' ';
+    }
+    return out;
+}
+
+std::vector<std::string> splitTsvLine(const std::string &line)
+{
+    std::vector<std::string> fields;
+    std::string current;
+    for (size_t i = 0; i < line.size(); ++i)
+    {
+        if (line[i] == '\t')
+        {
+            fields.push_back(current);
+            current.clear();
+        }
+        else
+        {
+            current.push_back(line[i]);
+        }
+    }
+    fields.push_back(current);
+    return fields;
+}
+
+namespace
+{
+
+bool localTimeNow(std::tm &out)
+{
+    std::time_t current = std::time(0);
+#ifdef _MSC_VER
+    return localtime_s(&out, &current) == 0;
+#else
+    std::tm *local = std::localtime(&current);
+    if (local == 0)
+        return false;
+    out = *local;
+    return true;
+#endif
+}
+
+} // namespace
+
+std::string formatNowStamp()
+{
+    std::tm local;
+    if (!localTimeNow(local))
+        return "unknown_time";
+    char buffer[32];
+    if (std::strftime(buffer, sizeof(buffer), "%Y%m%d_%H%M%S", &local) == 0)
+        return "unknown_time";
+    return buffer;
+}
+
+std::string formatNowReadable()
+{
+    std::tm local;
+    if (!localTimeNow(local))
+        return "未知时间";
+    char buffer[32];
+    if (std::strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M:%S", &local) == 0)
+        return "未知时间";
+    return buffer;
 }
 
 int displayWidth(const std::string &text)

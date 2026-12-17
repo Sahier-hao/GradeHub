@@ -17,7 +17,8 @@ namespace gradehub
 class AdminSession : public UserSession
 {
 public:
-    using UserSession::UserSession;
+    AdminSession(const SessionUser &user, ServiceContext &ctx)
+        : UserSession(user, ctx) {}
 
 protected:
     virtual std::string roleTitle() const;
@@ -38,10 +39,13 @@ private:
     bool handleCompare();
     bool handleBatch();
     bool handleScreen();
+    bool handleBackups();
     bool handleClassData();
     bool handleStudentData();
     bool handleSubjectData();
     bool handleExamData();
+    bool handleTeacherData();
+    bool handleScoreData();
     void printLogRows(const std::vector<LogEntry> &rows) const;
 
     void printAccounts(const std::vector<const Account *> &rows) const;

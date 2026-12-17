@@ -15,7 +15,8 @@ namespace gradehub
 class StudentSession : public UserSession
 {
 public:
-    using UserSession::UserSession;
+    StudentSession(const SessionUser &user, ServiceContext &ctx)
+        : UserSession(user, ctx) {}
 
 protected:
     virtual std::string roleTitle() const;
@@ -27,7 +28,6 @@ private:
     bool handleAcademic() const;
     bool handleExport() const;
     bool handleLoginHistory() const;
-    bool handlePasswordChange() const;
 };
 
 } // namespace gradehub

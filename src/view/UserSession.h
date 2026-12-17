@@ -1,8 +1,7 @@
 // ============================================================
 //  UserSession.h
-//  说明：登录会话基类。菜单由虚函数分发，学生/教师各自实现
-//        showMenu/handle，对应实验三 User/StudentUser/TeacherUser 的
-//        多态菜单结构，但权限落到真实学号与任教班级。
+//  说明：登录会话基类。通过 ServiceContext 注入组装好的服务实例，
+//        菜单由虚函数分发，学生/教师/管理员共享通用改密与选择器流程。
 // ============================================================
 
 #ifndef GRADEHUB_VIEW_USERSESSION_H
@@ -11,20 +10,8 @@
 #include <string>
 #include <vector>
 
-#include "../core/Repository.h"
-#include "../service/AccountService.h"
-#include "../service/GradeService.h"
-#include "../service/LogService.h"
-#include "../service/AcademicService.h"
-#include "../service/AuthService.h"
-#include "../service/ExportService.h"
-#include "../service/LoginHistoryService.h"
-#include "../service/RankingService.h"
-#include "../service/ReportService.h"
 #include "../service/SessionUser.h"
-#include "../service/StatisticsService.h"
-#include "../service/StudentService.h"
-#include "../service/TrendService.h"
+#include "ServiceContext.h"
 
 namespace gradehub
 {
@@ -32,17 +19,15 @@ namespace gradehub
 class UserSession
 {
 public:
-    UserSession(const SessionUser &user, Repository &repo, GradeService &grades,
-                RankingService &rankings, StatisticsService &stats,
-                TrendService &trends, ReportService &reports,
-                AuthService &auth, StudentService &students,
-                AcademicService &academics, ExportService &exports,
-                LoginHistoryService &loginHistory,
-                AccountService &accounts, LogService &logs)
-        : user_(user), repo_(repo), grades_(grades), rankings_(rankings),
-          stats_(stats), trends_(trends), reports_(reports), auth_(auth),
-          students_(students), academics_(academics), exports_(exports),
-          loginHistory_(loginHistory), accounts_(accounts), logs_(logs) {}
+    UserSession(const SessionUser &user, ServiceContext &ctx)
+        : user_(user), repo_(ctx.repo), grades_(ctx.grades),
+          rankings_(ctx.rankings), stats_(ctx.stats), trends_(ctx.trends),
+          reports_(ctx.reports), auth_(ctx.auth), students_(ctx.students),
+          academics_(ctx.academics), exports_(ctx.exports),
+          loginHistory_(ctx.loginHistory), accounts_(ctx.accounts),
+          logs_(ctx.logs), dataAdmin_(ctx.dataAdmin), compare_(ctx.compare),
+          importer_(ctx.importer), batchExports_(ctx.batchExports),
+          screen_(ctx.screen), backups_(ctx.backups) {}
 
     virtual ~UserSession() {}
 
@@ -54,6 +39,7 @@ protected:
     virtual bool handle(int choice) = 0;
 
     void printSessionHeader() const;
+    bool handlePasswordChange() const;
     bool chooseClass(std::string &classId) const;
     bool chooseExam(std::string &examId) const;
     bool chooseSubject(const std::string &examId, std::string &subjectId) const;
@@ -80,6 +66,12 @@ protected:
     LoginHistoryService &loginHistory_;
     AccountService &accounts_;
     LogService &logs_;
+    DataAdminService &dataAdmin_;
+    CompareService &compare_;
+    ImportService &importer_;
+    BatchExportService &batchExports_;
+    ScreenService &screen_;
+    BackupService &backups_;
 };
 
 } // namespace gradehub

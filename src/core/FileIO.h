@@ -37,6 +37,10 @@ bool appendFile(const std::string &path, const std::string &content,
 bool listFiles(const std::string &dir, const std::string &suffix,
                std::vector<std::string> &out, std::string &error);
 
+// 列出目录下的一级子目录（不含 . 和 ..），返回带父目录的路径并按字典序排序。
+bool listDirectories(const std::string &dir, std::vector<std::string> &out,
+                     std::string &error);
+
 bool removeFile(const std::string &path);
 bool renameFile(const std::string &from, const std::string &to);
 

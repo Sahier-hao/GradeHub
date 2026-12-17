@@ -8,6 +8,7 @@
 #define GRADEHUB_CORE_TEXTUTIL_H
 
 #include <string>
+#include <vector>
 
 namespace gradehub
 {
@@ -19,6 +20,14 @@ std::string toLowerAscii(const std::string &text);
 std::string utf8Bom();
 bool hasUtf8Bom(const std::string &text);
 std::string ensureUtf8Bom(const std::string &text);
+
+// TSV 文本单元格清洗（把制表符与换行替换为空格）与按制表符切分。
+std::string sanitizeTsvField(const std::string &text);
+std::vector<std::string> splitTsvLine(const std::string &line);
+
+// 本地时间格式化：文件时间戳（YYYYMMDD_HHMMSS）与可读时间（YYYY-MM-DD HH:MM:SS）。
+std::string formatNowStamp();
+std::string formatNowReadable();
 
 // 按终端显示宽度计算：ASCII 记 1，常见 CJK 字符记 2。
 int displayWidth(const std::string &text);

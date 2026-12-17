@@ -4,7 +4,6 @@
 
 #include "LogService.h"
 
-#include <ctime>
 #include <sstream>
 
 #include "../core/FileIO.h"
@@ -57,34 +56,17 @@ bool parseLine(const std::string &line, LogEntry &entry)
 
 std::string LogService::nowText()
 {
-    std::time_t now = std::time(0);
-    std::tm *local = std::localtime(&now);
-    if (local == 0)
-        return std::string();
-    char buffer[32];
-    std::strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M:%S", local);
-    return std::string(buffer);
+    return formatNowReadable();
 }
 
 std::string LogService::sanitize(const std::string &text)
 {
-    std::string out = text;
-    for (size_t i = 0; i < out.size(); ++i)
-    {
-        if (out[i] == '\t' || out[i] == '\r' || out[i] == '\n')
-            out[i] = ' ';
-    }
-    return out;
+    return sanitizeTsvField(text);
 }
 
 std::string LogService::exportPathFor(const std::string &type) const
 {
-    std::time_t now = std::time(0);
-    std::tm *local = std::localtime(&now);
-    char stamp[32] = {0};
-    if (local != 0)
-        std::strftime(stamp, sizeof(stamp), "%Y%m%d_%H%M%S", local);
-    return exportDir_ + "/" + type + "_" + std::string(stamp) + ".txt";
+    return exportDir_ + "/" + type + "_" + formatNowStamp() + ".txt";
 }
 
 bool LogService::append(const LogEntry &entry, std::string &error) const

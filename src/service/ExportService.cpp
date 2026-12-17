@@ -1,15 +1,16 @@
 // ============================================================
 //  ExportService.cpp
-//  说明：导出文件不依赖数据库或第三方库，第一行写明用途和生成时间，
-//        数据区使用制表符分隔；导出目录不存在时自动创建。
+//  说明：导出文件不依赖数据库或第三方库，按业务类别分子目录存储；
+//        第一行写明用途，数据区使用经 sanitizeTsvField 清洗的制表符分隔文本；
+//        导出成功或失败均通过 ILogger 记录审计日志。
 // ============================================================
 
 #include "ExportService.h"
 
 #include "../core/FileIO.h"
 #include "../core/TextUtil.h"
+#include "AccessGuard.h"
 
-#include <ctime>
 #include <sstream>
 #include <vector>
 
@@ -18,37 +19,6 @@ namespace gradehub
 
 namespace
 {
-
-Result checkTeacherScope(const Repository &repo, const SessionUser &user,
-                         const std::string &classId)
-{
-    if (repo.findClass(classId) == 0)
-        return Result::fail("班级不存在: " + classId);
-    if (user.isAdmin())
-        return Result::ok();
-    if (!user.isTeacher())
-        return Result::fail("越权：该导出仅限教师或管理员");
-
-    const Teacher *teacher = repo.findTeacher(user.linkId);
-    if (teacher == 0)
-        return Result::fail("教师信息不存在: " + user.linkId);
-    if (!teacher->teaches(classId))
-        return Result::fail("越权：您不任教该班级");
-    return Result::ok();
-}
-
-std::string nowStamp()
-{
-    std::time_t current = std::time(0);
-    std::tm *local = std::localtime(&current);
-    if (local == 0)
-        return "unknown_time";
-
-    char buffer[32];
-    if (std::strftime(buffer, sizeof(buffer), "%Y%m%d_%H%M%S", local) == 0)
-        return "unknown_time";
-    return buffer;
-}
 
 std::string scoreText(const ScoreRecord *record)
 {
@@ -70,15 +40,26 @@ std::string rankingMetricName(RankMetric metric)
     return "单科";
 }
 
+bool endsWithSegment(const std::string &dir, const std::string &segment)
+{
+    if (dir == segment)
+        return true;
+    if (dir.size() <= segment.size())
+        return false;
+    size_t pos = dir.size() - segment.size();
+    char sep = dir[pos - 1];
+    return (sep == '/' || sep == '\\') && dir.substr(pos) == segment;
+}
+
 } // namespace
 
 ExportService::ExportService(const Repository &repo,
                              const RankingService &rankings,
                              const StatisticsService &stats,
                              const TrendService &trends,
-                             const std::string &exportDir)
+                             const std::string &exportDir, ILogger *logger)
     : repo_(repo), rankings_(rankings), stats_(stats), trends_(trends),
-      exportDir_(exportDir)
+      exportDir_(exportDir), logger_(logger)
 {
     if (exportDir_.empty())
         exportDir_ = "exports";
@@ -88,16 +69,41 @@ ExportService::ExportService(const Repository &repo,
         exportDir_.erase(exportDir_.size() - 1);
 }
 
-Result ExportService::writeText(const std::string &baseName,
+void ExportService::logEvent(const SessionUser &user,
+                             const std::string &target,
+                             const std::string &result,
+                             const std::string &detail) const
+{
+    if (logger_ != 0)
+    {
+        logger_->record(user.username, roleToToken(user.role), "数据导出",
+                        target, result, detail);
+    }
+}
+
+std::string ExportService::resolveCategoryDir(const std::string &category) const
+{
+    if (category.empty() || endsWithSegment(exportDir_, category))
+        return exportDir_;
+    return exportDir_ + "/" + category;
+}
+
+Result ExportService::writeText(const SessionUser &user,
+                                const std::string &category,
+                                const std::string &baseName,
                                 const std::string &content,
                                 std::string &outPath) const
 {
+    const std::string targetDir = resolveCategoryDir(category);
     std::string error;
-    if (!fileio::ensureDirectory(exportDir_, error))
+    if (!fileio::ensureDirectory(targetDir, error))
+    {
+        logEvent(user, baseName, "失败", error);
         return Result::fail("无法创建导出目录: " + error);
+    }
 
-    std::string base = exportDir_ + "/" + sanitizeFileName(baseName) + "_" +
-                       nowStamp();
+    std::string base = targetDir + "/" + sanitizeFileName(baseName) + "_" +
+                       formatNowStamp();
     std::string path = base + ".txt";
     int suffix = 2;
     while (fileio::pathExists(path))
@@ -108,8 +114,12 @@ Result ExportService::writeText(const std::string &baseName,
     }
 
     if (!fileio::writeFile(path, ensureUtf8Bom(content), error))
+    {
+        logEvent(user, baseName, "失败", error);
         return Result::fail("导出文件写入失败: " + error);
+    }
     outPath = path;
+    logEvent(user, baseName, "成功", path);
     return Result::ok("文件已导出: " + path);
 }
 
@@ -118,7 +128,10 @@ Result ExportService::exportStudentReport(const SessionUser &user,
                                           std::string &outPath) const
 {
     if (!user.isStudent())
+    {
+        logEvent(user, "个人成绩", "失败", "非学生角色导出个人成绩");
         return Result::fail("越权：个人成绩报表仅供学生本人导出");
+    }
     const Student *student = repo_.findStudent(user.linkId);
     if (student == 0)
         return Result::fail("学生信息不存在: " + user.linkId);
@@ -136,11 +149,13 @@ Result ExportService::exportStudentReport(const SessionUser &user,
 
     std::ostringstream out;
     out << "# GradeHub 个人成绩报表\n"
-        << "# 学号\t" << student->getId() << "\n"
-        << "# 姓名\t" << student->getName() << "\n"
-        << "# 班级\t" << cls->getName() << "\n"
+        << "# 学号\t" << sanitizeTsvField(student->getId()) << "\n"
+        << "# 姓名\t" << sanitizeTsvField(student->getName()) << "\n"
+        << "# 班级\t" << sanitizeTsvField(cls->getName()) << "\n"
         << "# 范围\t"
-        << (filterSubject == 0 ? "全部成绩" : filterSubject->getName()) << "\n"
+        << (filterSubject == 0 ? "全部成绩"
+                               : sanitizeTsvField(filterSubject->getName()))
+        << "\n"
         << "# 说明\t成绩状态区分正常/缺考/未录入；缺考和未录入不计入总分。\n"
         << "考试日期\t考试\t科目\t成绩\t状态\t及格线\n";
 
@@ -158,8 +173,10 @@ Result ExportService::exportStudentReport(const SessionUser &user,
             const ScoreRecord *record =
                 repo_.findScore(student->getId(), exams[i].getId(),
                                 subject->getId());
-            out << exams[i].getDate() << '\t' << exams[i].getName() << '\t'
-                << subject->getName() << '\t' << scoreText(record) << '\t'
+            out << sanitizeTsvField(exams[i].getDate()) << '\t'
+                << sanitizeTsvField(exams[i].getName()) << '\t'
+                << sanitizeTsvField(subject->getName()) << '\t'
+                << scoreText(record) << '\t'
                 << (record == 0
                         ? "未录入"
                         : (record->isNormal() ? "正常" : "缺考"))
@@ -170,31 +187,38 @@ Result ExportService::exportStudentReport(const SessionUser &user,
     std::string base = "个人成绩_" + student->getName();
     if (filterSubject != 0)
         base += "_" + filterSubject->getName();
-    return writeText(base, out.str(), outPath);
+    return writeText(user, "个人成绩", base, out.str(), outPath);
 }
 
 Result ExportService::exportClassStudents(const SessionUser &user,
                                           const std::string &classId,
                                           std::string &outPath) const
 {
-    Result access = checkTeacherScope(repo_, user, classId);
-    if (!access.success)
-        return access;
+    Result accessResult = access::requireTeacherOrAdminForClass(
+        repo_, user, classId, "越权：该导出仅限教师或管理员");
+    if (!accessResult.success)
+    {
+        logEvent(user, "学生信息:" + classId, "失败", accessResult.message);
+        return accessResult;
+    }
 
     const ClassGroup *cls = repo_.findClass(classId);
     std::ostringstream out;
     out << "# GradeHub 班级学生信息\n"
-        << "# 班级\t" << cls->getName() << "\n"
+        << "# 班级\t" << sanitizeTsvField(cls->getName()) << "\n"
         << "学号\t姓名\t性别\t年级\t班级\t联系方式\n";
     std::vector<const Student *> students = repo_.studentsOfClass(classId);
     for (size_t i = 0; i < students.size(); ++i)
     {
         const Student *student = students[i];
-        out << student->getId() << '\t' << student->getName() << '\t'
-            << student->getGender() << '\t' << student->getGrade() << '\t'
-            << cls->getName() << '\t' << student->getPhone() << '\n';
+        out << sanitizeTsvField(student->getId()) << '\t'
+            << sanitizeTsvField(student->getName()) << '\t'
+            << sanitizeTsvField(student->getGender()) << '\t'
+            << student->getGrade() << '\t' << sanitizeTsvField(cls->getName())
+            << '\t' << sanitizeTsvField(student->getPhone()) << '\n';
     }
-    return writeText("学生信息_" + cls->getName(), out.str(), outPath);
+    return writeText(user, "学生信息", "学生信息_" + cls->getName(), out.str(),
+                     outPath);
 }
 
 Result ExportService::exportClassGrades(const SessionUser &user,
@@ -202,9 +226,13 @@ Result ExportService::exportClassGrades(const SessionUser &user,
                                         const std::string &examId,
                                         std::string &outPath) const
 {
-    Result access = checkTeacherScope(repo_, user, classId);
-    if (!access.success)
-        return access;
+    Result accessResult = access::requireTeacherOrAdminForClass(
+        repo_, user, classId, "越权：该导出仅限教师或管理员");
+    if (!accessResult.success)
+    {
+        logEvent(user, "全科成绩单:" + classId, "失败", accessResult.message);
+        return accessResult;
+    }
 
     const ClassGroup *cls = repo_.findClass(classId);
     const Exam *exam = repo_.findExam(examId);
@@ -213,28 +241,32 @@ Result ExportService::exportClassGrades(const SessionUser &user,
 
     std::ostringstream out;
     out << "# GradeHub 班级全科成绩单\n"
-        << "# 班级\t" << cls->getName() << "\n"
-        << "# 考试\t" << exam->getName() << "\n"
+        << "# 班级\t" << sanitizeTsvField(cls->getName()) << "\n"
+        << "# 考试\t" << sanitizeTsvField(exam->getName()) << "\n"
         << "学号\t姓名";
     const std::vector<std::string> &subjectIds = exam->getSubjectIds();
     for (size_t i = 0; i < subjectIds.size(); ++i)
     {
         const Subject *subject = repo_.findSubject(subjectIds[i]);
-        out << '\t' << (subject != 0 ? subject->getName() : subjectIds[i]);
+        out << '\t'
+            << sanitizeTsvField(subject != 0 ? subject->getName()
+                                             : subjectIds[i]);
     }
     out << "\n";
 
     std::vector<const Student *> students = repo_.studentsOfClass(classId);
     for (size_t i = 0; i < students.size(); ++i)
     {
-        out << students[i]->getId() << '\t' << students[i]->getName();
+        out << sanitizeTsvField(students[i]->getId()) << '\t'
+            << sanitizeTsvField(students[i]->getName());
         for (size_t k = 0; k < subjectIds.size(); ++k)
             out << '\t'
                 << scoreText(repo_.findScore(students[i]->getId(), examId,
                                              subjectIds[k]));
         out << "\n";
     }
-    return writeText("全科成绩单_" + cls->getName() + "_" + exam->getName(),
+    return writeText(user, "全科成绩单",
+                     "全科成绩单_" + cls->getName() + "_" + exam->getName(),
                      out.str(), outPath);
 }
 
@@ -243,9 +275,13 @@ Result ExportService::exportClassRankings(const SessionUser &user,
                                           const std::string &examId,
                                           std::string &outPath) const
 {
-    Result access = checkTeacherScope(repo_, user, classId);
-    if (!access.success)
-        return access;
+    Result accessResult = access::requireTeacherOrAdminForClass(
+        repo_, user, classId, "越权：该导出仅限教师或管理员");
+    if (!accessResult.success)
+    {
+        logEvent(user, "排名表:" + classId, "失败", accessResult.message);
+        return accessResult;
+    }
 
     const ClassGroup *cls = repo_.findClass(classId);
     const Exam *exam = repo_.findExam(examId);
@@ -254,8 +290,8 @@ Result ExportService::exportClassRankings(const SessionUser &user,
 
     std::ostringstream out;
     out << "# GradeHub 班级排名表\n"
-        << "# 班级\t" << cls->getName() << "\n"
-        << "# 考试\t" << exam->getName() << "\n";
+        << "# 班级\t" << sanitizeTsvField(cls->getName()) << "\n"
+        << "# 考试\t" << sanitizeTsvField(exam->getName()) << "\n";
 
     std::vector<RankMetric> metrics;
     metrics.push_back(RankMetric::Total);
@@ -277,21 +313,23 @@ Result ExportService::exportClassRankings(const SessionUser &user,
             return built;
         out << "\n# " << rankingMetricName(metrics[i]);
         if (metrics[i] == RankMetric::Subject)
-            out << " " << ranking.subjectName;
+            out << " " << sanitizeTsvField(ranking.subjectName);
         out << "\n名次\t学号\t姓名\t指标值\n";
         for (size_t k = 0; k < ranking.rows.size(); ++k)
         {
             const RankRow &row = ranking.rows[k];
-            out << row.rank << '\t' << row.studentId << '\t'
-                << row.studentName << '\t'
+            out << row.rank << '\t' << sanitizeTsvField(row.studentId) << '\t'
+                << sanitizeTsvField(row.studentName) << '\t'
                 << formatFixed(row.metric,
                                metrics[i] == RankMetric::Average ? 2 : 0)
                 << '\n';
         }
         for (size_t k = 0; k < ranking.excluded.size(); ++k)
-            out << "-\t-\t" << ranking.excluded[k] << "\t未参与\n";
+            out << "-\t-\t" << sanitizeTsvField(ranking.excluded[k])
+                << "\t未参与\n";
     }
-    return writeText("排名表_" + cls->getName() + "_" + exam->getName(),
+    return writeText(user, "排名表",
+                     "排名表_" + cls->getName() + "_" + exam->getName(),
                      out.str(), outPath);
 }
 
@@ -300,9 +338,13 @@ Result ExportService::exportClassStatistics(const SessionUser &user,
                                             const std::string &examId,
                                             std::string &outPath) const
 {
-    Result access = checkTeacherScope(repo_, user, classId);
-    if (!access.success)
-        return access;
+    Result accessResult = access::requireTeacherOrAdminForClass(
+        repo_, user, classId, "越权：该导出仅限教师或管理员");
+    if (!accessResult.success)
+    {
+        logEvent(user, "统计报表:" + classId, "失败", accessResult.message);
+        return accessResult;
+    }
 
     const ClassGroup *cls = repo_.findClass(classId);
     const Exam *exam = repo_.findExam(examId);
@@ -311,8 +353,8 @@ Result ExportService::exportClassStatistics(const SessionUser &user,
 
     std::ostringstream out;
     out << "# GradeHub 班级统计报表\n"
-        << "# 班级\t" << cls->getName() << "\n"
-        << "# 考试\t" << exam->getName() << "\n"
+        << "# 班级\t" << sanitizeTsvField(cls->getName()) << "\n"
+        << "# 考试\t" << sanitizeTsvField(exam->getName()) << "\n"
         << "科目\t班级人数\t实考人数\t缺考\t未录入\t平均分\t最高分\t最低分"
            "\t及格人数\t不及格人数\t及格率\n";
 
@@ -324,9 +366,9 @@ Result ExportService::exportClassStatistics(const SessionUser &user,
             stats_.compute(user, classId, examId, subjectIds[i], one);
         if (!computed.success)
             return computed;
-        out << one.subjectName << '\t' << one.classStudentCount << '\t'
-            << one.participantCount << '\t' << one.absentCount << '\t'
-            << one.missingCount << '\t'
+        out << sanitizeTsvField(one.subjectName) << '\t'
+            << one.classStudentCount << '\t' << one.participantCount << '\t'
+            << one.absentCount << '\t' << one.missingCount << '\t'
             << (one.hasScores ? formatFixed(one.average, 2) : "—") << '\t'
             << (one.hasScores ? formatFixed(one.highest, 0) : "—") << '\t'
             << (one.hasScores ? formatFixed(one.lowest, 0) : "—") << '\t'
@@ -334,7 +376,8 @@ Result ExportService::exportClassStatistics(const SessionUser &user,
             << (one.hasScores ? formatFixed(one.passRate, 1) + "%" : "—")
             << '\n';
     }
-    return writeText("统计报表_" + cls->getName() + "_" + exam->getName(),
+    return writeText(user, "统计报表",
+                     "统计报表_" + cls->getName() + "_" + exam->getName(),
                      out.str(), outPath);
 }
 

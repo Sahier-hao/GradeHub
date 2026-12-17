@@ -1,8 +1,8 @@
 // ============================================================
 //  ExportService.h
 //  说明：（一）5 个人成绩报表导出 +（二）6 教师班级数据批量导出。
-//        文件统一为 UTF-8 制表符分隔 TXT，文件名含业务对象和时间戳，
-//        统计口径直接复用现有服务，避免导出值与界面值分叉。
+//        文件统一为带 UTF-8 BOM 的制表符分隔 TXT，按业务类别自动分目录
+//        分类归档，文件名含业务对象和时间戳；导出行为接入 ILogger 留痕。
 // ============================================================
 
 #ifndef GRADEHUB_SERVICE_EXPORTSERVICE_H
@@ -12,6 +12,7 @@
 
 #include "../core/Repository.h"
 #include "../core/Result.h"
+#include "ILogger.h"
 #include "RankingService.h"
 #include "SessionUser.h"
 #include "StatisticsService.h"
@@ -25,7 +26,7 @@ class ExportService
 public:
     ExportService(const Repository &repo, const RankingService &rankings,
                   const StatisticsService &stats, const TrendService &trends,
-                  const std::string &exportDir);
+                  const std::string &exportDir, ILogger *logger = 0);
 
     // subjectId 为空表示导出全部考试/科目；否则只导出该科目。
     Result exportStudentReport(const SessionUser &user,
@@ -52,14 +53,19 @@ public:
                                  std::string &outPath) const;
 
 private:
-    Result writeText(const std::string &baseName, const std::string &content,
+    std::string resolveCategoryDir(const std::string &category) const;
+    Result writeText(const SessionUser &user, const std::string &category,
+                     const std::string &baseName, const std::string &content,
                      std::string &outPath) const;
+    void logEvent(const SessionUser &user, const std::string &target,
+                  const std::string &result, const std::string &detail) const;
 
     const Repository &repo_;
     const RankingService &rankings_;
     const StatisticsService &stats_;
     const TrendService &trends_;
     std::string exportDir_;
+    ILogger *logger_;
 };
 
 } // namespace gradehub

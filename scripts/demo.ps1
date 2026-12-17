@@ -5,6 +5,15 @@
 # ============================================================
 $ErrorActionPreference = "Stop"
 
+# 兼容 Windows PowerShell 5.1：统一管道与控制台为无 BOM UTF-8，
+# 避免输出乱码及首行输入带 BOM 导致菜单数字解析失败。
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+$OutputEncoding = $utf8NoBom
+try {
+    [Console]::InputEncoding = $utf8NoBom
+    [Console]::OutputEncoding = $utf8NoBom
+} catch {}
+
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 

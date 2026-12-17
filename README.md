@@ -25,8 +25,9 @@ Sahier-hao · 2987966997@qq.com
 | （四）3 | 操作日志：登录/成绩/账号/报表/日志导出留痕，按角色检索、导出、权限化清空 | 管理员菜单 7 |
 | （三）3 | 全量数据管理：班级/学生/科目/考试的增删改，引用检查与保存失败回滚 | 管理员菜单 8 |
 | （五）3 | 多班级横向对比：平均分、及格率、优秀率、最高/最低，按平均分降序 | 管理员菜单 9 |
-| （四）1 | 批量导入成绩（TXT 整批校验）+ 批量导出五类数据（按类型分目录） | 管理员菜单 10 |
-| （五）4 | 多条件组合筛选：班级/考试/科目/分数段/关键字/状态 + 多列排序 | 管理员菜单 11 |
+| （四）1 | 批量导入成绩（TXT 整批校验）+ 批量导出五类数据（按类型分目录） | 管理员菜单 10 / 教师菜单 11 |
+| （五）4 | 多条件组合筛选：班级/考试/科目/分数段/关键字/状态 + 多列排序 | 管理员菜单 11 / 教师菜单 12 |
+| 四.3 | 全量数据备份与完整性校验恢复（7 张表快照与原子还原） | 管理员菜单 12 |
 
 徐卓航分工的以下八项已接入：
 
@@ -40,6 +41,8 @@ Sahier-hao · 2987966997@qq.com
 | （二）2 | 教师查看、模糊检索、编辑所辖班级学生信息 | 教师菜单 7 |
 | （二）6 | 教师批量导出学生信息、全科成绩、排名和统计报表 | 教师菜单 8 |
 | （五）2 | 按绩点、挂科数、班级排名生成预警和奖学金建议 | 教师菜单 9 |
+
+补充接入：教师端也开放了批量导入本班成绩（菜单 11）、多条件组合筛选（菜单 12）与任教班级横向对比（菜单 13）；管理员菜单 8 补齐教师维护与成绩删除/清空。
 
 
 ## 编译与运行
@@ -55,7 +58,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 # 运行（使用仓库内 data/ 与 reports/）
 powershell -ExecutionPolicy Bypass -File scripts\run.ps1
 
-# 验收测试（267 项）
+# 验收测试（315 项）
 powershell -ExecutionPolicy Bypass -File scripts\test.ps1
 
 # 自动演示（使用 build/demo-run/，不改 data/）
@@ -75,6 +78,7 @@ build\gradehub.exe --seed-only --data-dir data --report-dir reports
 --report-dir <目录>   报表目录，默认 reports
 --export-dir <目录>   导出目录，默认 exports
 --log-dir <目录>      操作日志与登录记录目录，默认 logs
+--backup-dir <目录>   系统数据备份目录，默认 backups
 --seed-only           数据为空时生成演示数据后退出
 --help                帮助
 ```
@@ -120,14 +124,17 @@ src/
   core/            Result、Repository、FileIO、TextUtil
   model/           Student/ClassGroup/Teacher/Subject/Exam/ScoreRecord/Account
   storage/         IDataStore、TextDataStore
-  service/         Auth/Account/Log/Grade/Ranking/Statistics/Trend/Report/Student/
-                   Academic/Export/LoginHistory
-  view/            ConsoleApp、UserSession、StudentSession、TeacherSession、AdminSession
+  service/         AccessGuard/Auth/Account/Backup/BatchExport/Compare/
+                   DataAdmin/Grade/ILogger/Import/Log/LoginHistory/Ranking/
+                   Report/Screen/Statistics/Student/Trend/Academic/Export
+  view/            ConsoleApp、ServiceContext、UserSession、StudentSession、
+                   TeacherSession、AdminSession
   data/            DemoData
-tests/             acceptance.cpp（204 项检查）
-logs/              操作日志和个人登录记录（分别保存）
+tests/             acceptance.cpp（315 项检查）
+logs/              操作日志和个人登录记录
 reports/           运行期生成的 HTML（默认不提交）
-exports/           学生/教师导出的带 BOM UTF-8 TXT（默认不提交）
+exports/           按业务类别分目录导出的带 BOM UTF-8 TXT（默认不提交）
+backups/           系统数据备份目录（默认不提交）
 build/             编译产物与临时测试数据（不提交）
 ```
 
@@ -151,7 +158,7 @@ build/             编译产物与临时测试数据（不提交）
 
 - `docs/接口契约.md`：组内公共接口、文件格式、权限矩阵、待联调接口。
 - `docs/实验复用说明.md`：原实验文件/函数 → 新代码位置、保留/修改/原因/验证。
-- `docs/验收记录.md`：204 项测试、功能验收表、实际数字。
+- `docs/验收记录.md`：315 项测试、功能验收表、实际数字。
 - `docs/演示步骤.md`：账号、菜单路径、预期结果。
 - `docs/实验来源与Agent改造说明.md`：原实验人工版/AI 版路径、哈希与 Agent 改造标注。
 - `docs/综合实践报告.md` / `.docx`：按报告模板整理的个人部分。
@@ -165,8 +172,7 @@ build/             编译产物与临时测试数据（不提交）
 
 ## 已知限制
 
-- 批量导入界面只在管理员菜单提供；教师端入口可复用 `ImportService`，插入教师菜单即可。
-- 管理员清空操作日志时保留个人登录记录。
+- 管理员清空操作日志时保留独立登录记录文件（如单独写入过）。
 - 文本存储未做并发文件锁，演示时只运行一个写进程。
 - 演示密码为明文，正式环境需改为哈希。
 - 报表是静态快照，不随数据变化自动刷新；需要最新结果时重新生成。

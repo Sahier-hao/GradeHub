@@ -7,34 +7,24 @@
 #include <algorithm>
 #include <sstream>
 
+#include "AccessGuard.h"
+
 namespace gradehub
 {
 
 namespace
 {
 
-Result checkTeacherScope(const Repository &repo, const SessionUser &user,
-                         const std::string &classId)
-{
-    if (repo.findClass(classId) == 0)
-        return Result::fail("班级不存在: " + classId);
-    if (user.isAdmin())
-        return Result::ok();
-    if (!user.isTeacher())
-        return Result::fail("越权：该操作仅限教师或管理员");
-    const Teacher *teacher = repo.findTeacher(user.linkId);
-    if (teacher == 0)
-        return Result::fail("教师信息不存在: " + user.linkId);
-    if (!teacher->teaches(classId))
-        return Result::fail("越权：您不任教该班级");
-    return Result::ok();
-}
-
 bool examDateLess(const Exam &a, const Exam &b)
 {
     if (a.getDate() != b.getDate())
         return a.getDate() < b.getDate();
     return a.getId() < b.getId();
+}
+
+bool progressDeltaGreater(const ProgressRow &a, const ProgressRow &b)
+{
+    return a.delta > b.delta;
 }
 
 } // namespace
@@ -83,7 +73,9 @@ Result TrendService::studentTrend(const SessionUser &user,
 
     if (!user.isStudent())
     {
-        Result access = checkTeacherScope(repo_, user, student->getClassId());
+        Result access =
+            access::requireTeacherOrAdminForClass(repo_, user,
+                                                  student->getClassId());
         if (!access.success)
             return access;
     }
@@ -151,7 +143,7 @@ Result TrendService::classTrend(const SessionUser &user,
 {
     out = ClassTrend();
 
-    Result access = checkTeacherScope(repo_, user, classId);
+    Result access = access::requireTeacherOrAdminForClass(repo_, user, classId);
     if (!access.success)
         return access;
 
@@ -197,7 +189,7 @@ Result TrendService::progressBoard(const SessionUser &user,
 {
     out = ProgressBoard();
 
-    Result access = checkTeacherScope(repo_, user, classId);
+    Result access = access::requireTeacherOrAdminForClass(repo_, user, classId);
     if (!access.success)
         return access;
 
@@ -270,10 +262,7 @@ Result TrendService::progressBoard(const SessionUser &user,
         out.rows.push_back(row);
     }
 
-    std::stable_sort(out.rows.begin(), out.rows.end(),
-                     [](const ProgressRow &a, const ProgressRow &b) {
-                         return a.delta > b.delta;
-                     });
+    std::stable_sort(out.rows.begin(), out.rows.end(), progressDeltaGreater);
 
     int currentRank = 0;
     int previousDelta = 0;

@@ -5,7 +5,9 @@
 #include "TeacherSession.h"
 
 #include <iostream>
+#include <sstream>
 
+#include "../core/FileIO.h"
 #include "../core/TextUtil.h"
 #include "ConsoleUtil.h"
 
@@ -29,6 +31,9 @@ void TeacherSession::printMenu() const
     std::cout << "  8. 批量导出班级数据\n";
     std::cout << "  9. 学业预警与奖学金建议\n";
     std::cout << " 10. 修改登录密码\n";
+    std::cout << " 11. 批量导入本班成绩（TXT）\n";
+    std::cout << " 12. 多条件组合筛选（多列排序）\n";
+    std::cout << " 13. 任教班级横向对比\n";
     std::cout << "  0. 退出登录\n";
 }
 
@@ -56,6 +61,12 @@ bool TeacherSession::handle(int choice)
         return handleAssessments();
     case 10:
         return handlePasswordChange();
+    case 11:
+        return handleBatchImport();
+    case 12:
+        return handleScreen();
+    case 13:
+        return handleCompare();
     default:
         std::cout << "无效选项。\n";
         return true;
@@ -385,18 +396,24 @@ bool TeacherSession::handleStudentManagement()
     std::string studentId;
     if (!chooseStudent(classId, studentId))
         return true;
-    const Student *current = repo_.findStudent(studentId);
-    if (current == 0)
+    StudentProfile profile;
+    Result profileResult =
+        students_.getStudentProfile(user_, studentId, profile);
+    if (!profileResult.success)
+    {
+        std::cout << "读取学生档案失败：" << profileResult.message << "\n";
         return true;
+    }
+    const Student &current = profile.student;
 
     std::cout << "\n当前信息：\n"
-              << "学号：" << current->getId() << "（不可修改）\n"
-              << "姓名：" << current->getName() << "\n"
-              << "性别：" << current->getGender() << "\n"
-              << "年级：" << current->getGrade() << "（随班级备案）\n"
-              << "班级：" << repo_.findClass(classId)->getName()
+              << "学号：" << current.getId() << "（不可修改）\n"
+              << "姓名：" << current.getName() << "\n"
+              << "性别：" << current.getGender() << "\n"
+              << "年级：" << current.getGrade() << "（随班级备案）\n"
+              << "班级：" << profile.classGroup.getName()
               << "（不可在此迁移）\n"
-              << "联系方式：" << current->getPhone() << "\n";
+              << "联系方式：" << current.getPhone() << "\n";
 
     std::string name, gender, phone;
     if (!readLine("新姓名（直接回车保持不变）: ", name))
@@ -406,14 +423,14 @@ bool TeacherSession::handleStudentManagement()
     if (!readLine("新联系方式（直接回车保持不变）: ", phone))
         return false;
     if (trimText(name).empty())
-        name = current->getName();
+        name = current.getName();
     if (trimText(gender).empty())
-        gender = current->getGender();
+        gender = current.getGender();
     if (trimText(phone).empty())
-        phone = current->getPhone();
+        phone = current.getPhone();
 
-    Student updated(current->getId(), name, gender, current->getGrade(),
-                    current->getClassId(), phone);
+    Student updated(current.getId(), name, gender, current.getGrade(),
+                    current.getClassId(), phone);
     Result result = students_.updateStudent(user_, updated);
     if (!result.success)
         std::cout << "修改失败：" << result.message << "\n";
@@ -480,24 +497,190 @@ bool TeacherSession::handleAssessments()
     return true;
 }
 
-bool TeacherSession::handlePasswordChange() const
+bool TeacherSession::handleBatchImport()
 {
-    std::string oldPassword, newPassword, confirmed;
-    if (!readLine("原密码: ", oldPassword))
-        return false;
-    if (!readLine("新密码（6-20 个字符）: ", newPassword))
-        return false;
-    if (!readLine("再次输入新密码: ", confirmed))
-        return false;
-    if (newPassword != confirmed)
+    std::string path, defaultExam;
+    if (!readLine("导入文件路径: ", path))
+        return true;
+    if (!readLine("默认考试编号（3 列文件必填，4/5 列可留空）: ", defaultExam))
+        return true;
+
+    int count = 0;
+    std::string report;
+    Result result = importer_.importScores(user_, trimText(path),
+                                           trimText(defaultExam), count, report);
+    if (result.success)
+        std::cout << report << "\n";
+    else
+        std::cout << "导入失败：" << result.message << "\n";
+    return true;
+}
+
+bool TeacherSession::handleScreen()
+{
+    ScreenFilter filter;
+    std::string input;
+
+    if (!readLine("班级编号（空=全部任教班级）: ", input))
+        return true;
+    if (!trimText(input).empty())
+        filter.classIds.push_back(trimText(input));
+    if (!readLine("考试编号（空=全部）: ", input))
+        return true;
+    filter.examId = trimText(input);
+    if (!readLine("科目编号（空=全部）: ", input))
+        return true;
+    if (!trimText(input).empty())
+        filter.subjectIds.push_back(trimText(input));
+    if (!readLine("关键字（学号/姓名，空=不限）: ", input))
+        return true;
+    filter.keyword = trimText(input);
+    if (!readLine("状态 normal/absent/missing（空=全部）: ", input))
+        return true;
+    filter.status = toLowerAscii(trimText(input));
+    if (!readLine("最低分（空=0）: ", input))
+        return true;
+    if (!trimText(input).empty())
     {
-        std::cout << "两次输入的新密码不一致。\n";
+        std::istringstream iss(trimText(input));
+        iss >> filter.minScore;
+    }
+    if (!readLine("最高分（空=100）: ", input))
+        return true;
+    if (!trimText(input).empty())
+    {
+        std::istringstream iss(trimText(input));
+        iss >> filter.maxScore;
+    }
+    if (!readLine("排序字段 1学号 2姓名 3班级 4科目 5分数 6考试，可逗号多列（空=默认）: ",
+                  input))
+        return true;
+
+    std::vector<int> fields;
+    std::string fieldText = trimText(input);
+    if (!fieldText.empty())
+    {
+        std::istringstream iss(fieldText);
+        std::string piece;
+        while (std::getline(iss, piece, ','))
+        {
+            std::istringstream one(trimText(piece));
+            int field = 0;
+            if (one >> field && field >= 1 && field <= 6)
+                fields.push_back(field);
+            else
+            {
+                std::cout << "排序字段非法（应为 1-6）：" << piece << "\n";
+                return true;
+            }
+        }
+    }
+
+    std::vector<ScreenSortKey> keys;
+    if (!fields.empty())
+    {
+        int direction = 0;
+        if (!readIntInRange("方向 1 升序 / 2 降序: ", 1, 2, direction))
+            return true;
+        for (size_t i = 0; i < fields.size(); ++i)
+            keys.push_back(ScreenSortKey(fields[i], direction == 1));
+    }
+
+    std::vector<ScreenRow> rows;
+    Result result = screen_.screen(user_, filter, keys, rows);
+    if (!result.success)
+    {
+        std::cout << "筛选失败：" << result.message << "\n";
         return true;
     }
 
-    Result result = auth_.changePassword(user_, oldPassword, newPassword);
-    std::cout << (result.success ? "修改成功：" : "修改失败：")
-              << result.message << "\n";
+    std::cout << padRight("学号", 14) << padRight("姓名", 12)
+              << padRight("班级", 14) << padRight("考试", 12)
+              << padRight("科目", 12) << padRight("状态", 8) << "分数\n";
+    printRule('-');
+    for (size_t i = 0; i < rows.size(); ++i)
+    {
+        const ScreenRow &row = rows[i];
+        std::cout << padRight(row.studentId, 14) << padRight(row.studentName, 12)
+                  << padRight(row.className, 14) << padRight(row.examId, 12)
+                  << padRight(row.subjectName, 12)
+                  << padRight(ScreenService::statusText(row), 8)
+                  << (ScreenService::statusText(row) == "正常"
+                          ? std::to_string(row.score)
+                          : std::string("—"))
+                  << "\n";
+    }
+    std::cout << "共 " << rows.size() << " 条。\n";
+    if (rows.empty())
+        return true;
+
+    int doExport = 0;
+    if (!readIntInRange("导出筛选结果 TXT？1 导出 / 0 跳过: ", 0, 1, doExport))
+        return true;
+    if (doExport == 0)
+        return true;
+
+    std::string dir = logs_.exportDir() + "/筛选结果";
+    std::string error;
+    if (!fileio::ensureDirectory(dir, error))
+    {
+        std::cout << "导出失败：" << error << "\n";
+        return true;
+    }
+    std::string path = dir + "/筛选结果_" + formatNowStamp() + ".txt";
+    Result exported = screen_.exportRows(user_, rows, path);
+    std::cout << (exported.success ? "" : "导出失败：") << exported.message
+              << "\n";
+    return true;
+}
+
+bool TeacherSession::handleCompare()
+{
+    std::string examId, subjectId;
+    if (!chooseExam(examId))
+        return true;
+    if (!chooseSubject(examId, subjectId))
+        return true;
+
+    const Teacher *teacher = repo_.findTeacher(user_.linkId);
+    if (teacher == 0 || teacher->getClassIds().empty())
+    {
+        std::cout << "当前教师没有可对比的任教班级。\n";
+        return true;
+    }
+
+    std::vector<ClassCompareRow> rows;
+    Result result = compare_.compareClasses(user_, examId, subjectId,
+                                            teacher->getClassIds(), rows);
+    if (!result.success)
+    {
+        std::cout << "对比失败：" << result.message << "\n";
+        return true;
+    }
+
+    std::cout << padRight("班级", 16) << padRight("人数", 6) << padRight("实考", 6)
+              << padRight("平均分", 10) << padRight("及格率", 10)
+              << padRight("优秀率", 10) << padRight("最高", 8) << "最低\n";
+    printRule('-');
+    for (size_t i = 0; i < rows.size(); ++i)
+    {
+        const ClassCompareRow &row = rows[i];
+        std::cout << padRight(row.className, 16)
+                  << padRight(std::to_string(row.studentCount), 6)
+                  << padRight(std::to_string(row.participantCount), 6)
+                  << padRight(row.hasScores ? formatFixed(row.average, 2) : "—",
+                              10)
+                  << padRight(row.hasScores ? formatFixed(row.passRate, 1) + "%"
+                                            : "—",
+                              10)
+                  << padRight(row.hasScores
+                                  ? formatFixed(row.excellentRate * 100, 1) + "%"
+                                  : "—",
+                              10)
+                  << padRight(row.hasScores ? formatFixed(row.highest, 0) : "—", 8)
+                  << (row.hasScores ? formatFixed(row.lowest, 0) : "—") << "\n";
+    }
+    std::cout << "共 " << rows.size() << " 个任教班级，按平均分降序。\n";
     return true;
 }
 

@@ -44,6 +44,17 @@ public:
     Result updateExam(const SessionUser &actor, const Exam &item);
     Result removeExam(const SessionUser &actor, const std::string &id);
 
+    // 教师
+    Result addTeacher(const SessionUser &actor, const Teacher &item);
+    Result updateTeacher(const SessionUser &actor, const Teacher &item);
+    Result removeTeacher(const SessionUser &actor, const std::string &id);
+
+    // 成绩记录清理/删除（管理员最高权限清理无效数据）
+    Result removeScore(const SessionUser &actor, const std::string &studentId,
+                       const std::string &examId, const std::string &subjectId);
+    Result clearStudentScores(const SessionUser &actor,
+                              const std::string &studentId, int &removedCount);
+
 private:
     Result requireAdmin(const SessionUser &actor,
                         const std::string &action) const;
@@ -57,7 +68,11 @@ private:
     Subject *findSubjectMutable(const std::string &id);
     Exam *findExamMutable(const std::string &id);
 
+    Teacher *findTeacherMutable(const std::string &id);
+
     bool accountBindsStudent(const std::string &studentId,
+                             std::string &reason) const;
+    bool accountBindsTeacher(const std::string &teacherId,
                              std::string &reason) const;
     bool teacherUsesClass(const std::string &classId, std::string &reason) const;
 

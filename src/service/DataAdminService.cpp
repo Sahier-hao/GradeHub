@@ -73,6 +73,14 @@ Exam *DataAdminService::findExamMutable(const std::string &id)
     return 0;
 }
 
+Teacher *DataAdminService::findTeacherMutable(const std::string &id)
+{
+    for (size_t i = 0; i < repo_.data().teachers.size(); ++i)
+        if (repo_.data().teachers[i].getId() == id)
+            return &repo_.data().teachers[i];
+    return 0;
+}
+
 bool DataAdminService::accountBindsStudent(const std::string &studentId,
                                            std::string &reason) const
 {
@@ -82,6 +90,21 @@ bool DataAdminService::accountBindsStudent(const std::string &studentId,
         if (a.getRole() == Role::Student && a.getLinkId() == studentId)
         {
             reason = "该学生仍绑定账号 " + a.getUsername() + "，请先删除或禁用账号";
+            return true;
+        }
+    }
+    return false;
+}
+
+bool DataAdminService::accountBindsTeacher(const std::string &teacherId,
+                                           std::string &reason) const
+{
+    for (size_t i = 0; i < repo_.data().accounts.size(); ++i)
+    {
+        const Account &a = repo_.data().accounts[i];
+        if (a.getRole() == Role::Teacher && a.getLinkId() == teacherId)
+        {
+            reason = "该教师仍绑定账号 " + a.getUsername() + "，请先删除或禁用账号";
             return true;
         }
     }
@@ -233,8 +256,15 @@ Result DataAdminService::updateStudent(const SessionUser &actor,
 
     // 换班时成绩仍在原班级的考试记录里，但统计按“当前班级 + 成绩表”计算，
     // 因此只提示，不阻断；跨班成绩的既有口径由 GradeService 的归属校验保证。
+    // 同步更新绑定学生账号的显示名，保持登录名与档案姓名一致。
     RepositoryData snapshot = repo_.data();
     *target = item;
+    for (size_t i = 0; i < repo_.data().accounts.size(); ++i)
+    {
+        Account &acc = repo_.data().accounts[i];
+        if (acc.getRole() == Role::Student && acc.getLinkId() == item.getId())
+            acc.setDisplayName(item.getName());
+    }
     std::string error;
     if (!saveOrRollback(snapshot, error))
         return Result::fail("保存失败，已回滚：" + error);
@@ -502,6 +532,196 @@ Result DataAdminService::removeExam(const SessionUser &actor,
 
     logEvent(actor, "删除考试", id, "成功", "");
     return Result::ok("已删除考试：" + id);
+}
+
+// ---------------- 教师 ----------------
+
+Result DataAdminService::addTeacher(const SessionUser &actor,
+                                    const Teacher &item)
+{
+    Result guard = requireAdmin(actor, "新增教师");
+    if (!guard.success)
+        return guard;
+    if (item.getId().empty())
+        return Result::fail("教师编号不能为空");
+    if (item.getName().empty())
+        return Result::fail("教师姓名不能为空");
+    if (repo_.findTeacher(item.getId()) != 0)
+        return Result::fail("教师编号已存在：" + item.getId());
+    for (size_t i = 0; i < item.getClassIds().size(); ++i)
+    {
+        if (repo_.findClass(item.getClassIds()[i]) == 0)
+            return Result::fail("任教班级不存在：" + item.getClassIds()[i]);
+    }
+
+    RepositoryData snapshot = repo_.data();
+    repo_.data().teachers.push_back(item);
+    std::string error;
+    if (!saveOrRollback(snapshot, error))
+        return Result::fail("保存失败，已回滚：" + error);
+
+    logEvent(actor, "新增教师", item.getId(), "成功", item.getName());
+    return Result::ok("已新增教师：" + item.getName());
+}
+
+Result DataAdminService::updateTeacher(const SessionUser &actor,
+                                       const Teacher &item)
+{
+    Result guard = requireAdmin(actor, "修改教师");
+    if (!guard.success)
+        return guard;
+    Teacher *target = findTeacherMutable(item.getId());
+    if (target == 0)
+        return Result::fail("教师不存在：" + item.getId());
+    if (item.getName().empty())
+        return Result::fail("教师姓名不能为空");
+    for (size_t i = 0; i < item.getClassIds().size(); ++i)
+    {
+        if (repo_.findClass(item.getClassIds()[i]) == 0)
+            return Result::fail("任教班级不存在：" + item.getClassIds()[i]);
+    }
+
+    RepositoryData snapshot = repo_.data();
+    *target = item;
+    for (size_t i = 0; i < repo_.data().accounts.size(); ++i)
+    {
+        Account &acc = repo_.data().accounts[i];
+        if (acc.getRole() == Role::Teacher && acc.getLinkId() == item.getId())
+            acc.setDisplayName(item.getName());
+    }
+    std::string error;
+    if (!saveOrRollback(snapshot, error))
+        return Result::fail("保存失败，已回滚：" + error);
+
+    logEvent(actor, "修改教师", item.getId(), "成功", item.getName());
+    return Result::ok("已修改教师：" + item.getName());
+}
+
+Result DataAdminService::removeTeacher(const SessionUser &actor,
+                                       const std::string &id)
+{
+    Result guard = requireAdmin(actor, "删除教师");
+    if (!guard.success)
+        return guard;
+
+    size_t index = 0;
+    bool found = false;
+    for (size_t i = 0; i < repo_.data().teachers.size(); ++i)
+    {
+        if (repo_.data().teachers[i].getId() == id)
+        {
+            index = i;
+            found = true;
+            break;
+        }
+    }
+    if (!found)
+        return Result::fail("教师不存在：" + id);
+
+    for (size_t i = 0; i < repo_.data().classes.size(); ++i)
+    {
+        if (repo_.data().classes[i].getHeadTeacherId() == id)
+        {
+            logEvent(actor, "删除教师", id, "失败", "仍担任班主任");
+            return Result::fail("拒绝删除：班级 " +
+                                repo_.data().classes[i].getId() +
+                                " 仍指定该教师为班主任");
+        }
+    }
+    std::string reason;
+    if (accountBindsTeacher(id, reason))
+    {
+        logEvent(actor, "删除教师", id, "失败", reason);
+        return Result::fail("拒绝删除：" + reason);
+    }
+
+    RepositoryData snapshot = repo_.data();
+    repo_.data().teachers.erase(repo_.data().teachers.begin() +
+                                static_cast<long>(index));
+    std::string error;
+    if (!saveOrRollback(snapshot, error))
+        return Result::fail("保存失败，已回滚：" + error);
+
+    logEvent(actor, "删除教师", id, "成功", "");
+    return Result::ok("已删除教师：" + id);
+}
+
+// ---------------- 成绩记录清理/删除 ----------------
+
+Result DataAdminService::removeScore(const SessionUser &actor,
+                                     const std::string &studentId,
+                                     const std::string &examId,
+                                     const std::string &subjectId)
+{
+    Result guard = requireAdmin(actor, "删除成绩");
+    if (!guard.success)
+        return guard;
+
+    size_t index = 0;
+    bool found = false;
+    for (size_t i = 0; i < repo_.data().scores.size(); ++i)
+    {
+        const ScoreRecord &r = repo_.data().scores[i];
+        if (r.getStudentId() == studentId && r.getExamId() == examId &&
+            r.getSubjectId() == subjectId)
+        {
+            index = i;
+            found = true;
+            break;
+        }
+    }
+    if (!found)
+        return Result::fail("未找到对应的成绩记录");
+
+    RepositoryData snapshot = repo_.data();
+    repo_.data().scores.erase(repo_.data().scores.begin() +
+                              static_cast<long>(index));
+    std::string error;
+    if (!saveOrRollback(snapshot, error))
+        return Result::fail("保存失败，已回滚：" + error);
+
+    std::string target = studentId + "/" + examId + "/" + subjectId;
+    logEvent(actor, "删除成绩", target, "成功", "管理员清理成绩记录");
+    return Result::ok("已删除成绩记录：" + target);
+}
+
+Result DataAdminService::clearStudentScores(const SessionUser &actor,
+                                            const std::string &studentId,
+                                            int &removedCount)
+{
+    removedCount = 0;
+    Result guard = requireAdmin(actor, "清空学生成绩");
+    if (!guard.success)
+        return guard;
+    if (repo_.findStudent(studentId) == 0)
+        return Result::fail("学生不存在：" + studentId);
+
+    RepositoryData snapshot = repo_.data();
+    std::vector<ScoreRecord> remaining;
+    remaining.reserve(repo_.data().scores.size());
+    for (size_t i = 0; i < repo_.data().scores.size(); ++i)
+    {
+        if (repo_.data().scores[i].getStudentId() == studentId)
+            ++removedCount;
+        else
+            remaining.push_back(repo_.data().scores[i]);
+    }
+
+    if (removedCount == 0)
+        return Result::ok("该学生没有成绩记录");
+
+    repo_.data().scores.swap(remaining);
+    std::string error;
+    if (!saveOrRollback(snapshot, error))
+    {
+        removedCount = 0;
+        return Result::fail("保存失败，已回滚：" + error);
+    }
+
+    std::ostringstream oss;
+    oss << "已清空学生 " << studentId << " 的 " << removedCount << " 条成绩记录";
+    logEvent(actor, "清空学生成绩", studentId, "成功", oss.str());
+    return Result::ok(oss.str());
 }
 
 } // namespace gradehub

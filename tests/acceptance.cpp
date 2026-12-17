@@ -15,6 +15,7 @@
 #include "../src/service/AccountService.h"
 #include "../src/service/AcademicService.h"
 #include "../src/service/AuthService.h"
+#include "../src/service/BackupService.h"
 #include "../src/service/BatchExportService.h"
 #include "../src/service/CompareService.h"
 #include "../src/service/DataAdminService.h"
@@ -357,6 +358,122 @@ int main()
           "教师可导出班级统计报表");
     check(!exports.exportClassStudents(teacher2, "C2602", rosterExport).success,
           "非任教班级教师不能导出班级数据");
+
+    // ---------- 徐卓航模块结构优化专项验证 ----------
+    check(contains(personalExport, "/个人成绩/") &&
+              contains(gradeExport, "/全科成绩单/") &&
+              contains(rankingExport, "/排名表/") &&
+              contains(statisticsExport, "/统计报表/"),
+          "个人与班级单次导出均按业务类别分目录归档");
+
+    {
+        // 1. 学生档案服务层读取与越权保护
+        StudentProfile ownProfile;
+        check(studentAdmin.getStudentProfile(student, "20260013", ownProfile)
+                      .success &&
+                  ownProfile.student.getName() == "学生辛" &&
+                  ownProfile.classGroup.getName() == "软件2602",
+              "StudentService 提供带班级信息的只读个人档案");
+        check(!studentAdmin.getStudentProfile(student, "20260001", ownProfile)
+                   .success,
+              "学生不能通过 StudentService 读取他人档案");
+        check(!studentAdmin.getStudentProfile(teacher2, "20260013", ownProfile)
+                   .success,
+              "教师不能通过 StudentService 读取非任教班学生档案");
+
+        // 2. 联系方式格式校验与无变更短路（不重写磁盘）
+        Student badPhone("20260001", "学生甲", "男", 2026, "C2601", "138abcd0001");
+        check(!studentAdmin.updateStudent(teacher, badPhone).success,
+              "非法联系方式字符被 StudentService 拦截");
+
+        FlakyStore noopFlaky(dataDir);
+        Repository noopRepo(noopFlaky);
+        check(noopRepo.load(error), "无变更短路测试仓库加载成功");
+        StudentService noopStudents(noopRepo);
+        const Student *unchanged = noopRepo.findStudent("20260001");
+        noopFlaky.failNextSave();
+        check(unchanged != 0 &&
+                  noopStudents.updateStudent(teacher, *unchanged).success,
+              "学生信息无实质变更时直接短路，不触发全量重写磁盘");
+
+        // 3. 登录记录追加写与统一 LogService 投影联动（消除双写）
+        check(loginHistory.recordLogin(student).success,
+              "登录记录支持追加写入第二条");
+        std::vector<LoginHistoryEntry> appendedEntries;
+        check(loginHistory.recent(student, 10, appendedEntries).success &&
+                  appendedEntries.size() == 2,
+              "追加写保留历史登录记录且条数正确");
+
+        const std::string optLogDir = root + "/opt-logs";
+        const std::string optExportDir = root + "/opt-exports";
+        LogService optLogs(optLogDir, optExportDir);
+        AuthService optAuth(repo, &optLogs);
+        const Account *optAcc = 0;
+        check(optAuth.login("s20260013", "123456", optAcc).success,
+              "统一日志模式学生登录成功");
+        LoginHistoryService projectedHistory(optLogDir, &optLogs);
+        std::vector<LoginHistoryEntry> projectedEntries;
+        check(projectedHistory.recent(student, 10, projectedEntries).success &&
+                  projectedEntries.size() == 1 &&
+                  projectedEntries[0].role == "学生" &&
+                  projectedEntries[0].displayName == "学生辛",
+              "LoginHistoryService 可直接从 LogService 投影本人登录记录");
+
+        // 4. StudentService 与 ExportService 操作日志审计闭环
+        StudentService auditedStudents(repo, &optLogs);
+        ExportService auditedExports(repo, rankings, statistics, trends,
+                                     optExportDir, &optLogs);
+        Student tempEdit("20260001", "学生甲审计", "男", 2026, "C2601",
+                         "138-0000-0001");
+        check(auditedStudents.updateStudent(teacher, tempEdit).success,
+              "带审计的学生信息修改成功（含连字符电话）");
+        check(auditedStudents
+                  .updateStudent(teacher, Student("20260001", "学生甲", "男",
+                                                  2026, "C2601", "00000000000"))
+                  .success,
+              "带审计的学生信息恢复成功");
+        std::string auditedPath;
+        check(auditedExports.exportStudentReport(student, "S_MATH", auditedPath)
+                  .success,
+              "带审计的个人成绩导出成功");
+
+        SessionUser optAdmin("admin", Role::Admin, "", "系统管理员");
+        std::vector<LogEntry> auditRows;
+        LogFilter editFilter;
+        editFilter.action = "编辑学生信息";
+        check(optLogs.query(optAdmin, editFilter, auditRows).success &&
+                  auditRows.size() == 2,
+              "操作日志完整记录 StudentService 编辑行为");
+        LogFilter exportFilter;
+        exportFilter.action = "数据导出";
+        check(optLogs.query(optAdmin, exportFilter, auditRows).success &&
+                  auditRows.size() == 1,
+              "操作日志完整记录 ExportService 导出行为");
+
+        // 5. AcademicPolicy 策略可配置化验证
+        AcademicPolicy strictPolicy;
+        strictPolicy.firstScholarshipGpa = 3.9;
+        strictPolicy.yellowGpaThreshold = 3.5;
+        AcademicService strictAcademics(repo, rankings, strictPolicy);
+        AssessmentBoard strictBoard;
+        check(strictAcademics.assessClass(teacher, "C2601", "E_MID", strictBoard)
+                  .success,
+              "自定义 AcademicPolicy 评定执行成功");
+        const AssessmentRow *strictTop = 0;
+        const AssessmentRow *strictSecond = 0;
+        for (size_t i = 0; i < strictBoard.rows.size(); ++i)
+        {
+            if (strictBoard.rows[i].studentId == "20260003")
+                strictTop = &strictBoard.rows[i];
+            if (strictBoard.rows[i].studentId == "20260001")
+                strictSecond = &strictBoard.rows[i];
+        }
+        check(strictTop != 0 &&
+                  strictTop->scholarship == ScholarshipLevel::Second &&
+                  strictSecond != 0 &&
+                  strictSecond->warning == WarningLevel::Yellow,
+              "提高策略阈值后奖学金与预警档位按新策略动态调整");
+    }
 
     SubjectStatistics stats;
     Result result = statistics.compute(teacher, "C2602", "E_MID", "S_MATH",
@@ -1334,6 +1451,212 @@ int main()
         check(screen.exportRows(screenAdmin, screenRows, screenExport).success &&
                   contains(readText(screenExport), "学号\t姓名\t班级"),
               "筛选结果可导出为 TXT");
+    }
+
+    // ---------- 16. 全项目核查与缺口补齐专项验证 ----------
+    {
+        const std::string auditDir = root + "/full-audit";
+        const std::string auditDataDir = auditDir + "/data";
+        const std::string auditLogDir = auditDir + "/logs";
+        const std::string auditExportDir = auditDir + "/exports";
+        const std::string auditBackupDir = auditDir + "/backups";
+
+        TextDataStore auditStore(auditDataDir);
+        Repository auditRepo(auditStore);
+        demo::seed(auditRepo.data());
+        check(auditRepo.save(error), "专项审计测试数据保存成功");
+
+        LogService auditLogs(auditLogDir, auditExportDir);
+        DataAdminService auditDataAdmin(auditRepo, &auditLogs);
+        AccountService auditAccounts(auditRepo, &auditLogs);
+        ScreenService auditScreen(auditRepo, &auditLogs);
+        BackupService auditBackups(auditRepo, auditBackupDir, &auditLogs);
+        StatisticsService auditStats(auditRepo);
+        CompareService auditCompare(auditRepo, auditStats);
+
+        SessionUser auditAdmin("admin", Role::Admin, "", "系统管理员");
+        SessionUser auditTeacher("t001", Role::Teacher, "t001", "王老师");
+        SessionUser auditStudent("s20260013", Role::Student, "20260013", "学生辛");
+
+        // 1. ScreenService 缺考筛选 Bug 2 修复与筛选导出日志埋点
+        ScreenFilter absentFilter;
+        absentFilter.examId = "E_FINAL";
+        absentFilter.subjectIds.push_back("S_ENG");
+        absentFilter.status = "absent";
+        std::vector<ScreenRow> absentRows;
+        Result absentRes = auditScreen.screen(
+            auditAdmin, absentFilter, std::vector<ScreenSortKey>(), absentRows);
+        check(absentRes.success && absentRows.size() == 1 &&
+                  absentRows[0].studentId == "20260004",
+              "ScreenService status=absent 准确命中期末英语缺考学生丁");
+
+        const std::string screenLogExport = auditExportDir + "/audit-screen.txt";
+        check(auditScreen.exportRows(auditTeacher, absentRows, screenLogExport)
+                  .success,
+              "教师可导出筛选结果并写入日志");
+
+        // 2. CompareService passRate 百分数单位校验（应为 0-100 而非 0-1）
+        std::vector<ClassCompareRow> cmpRows;
+        check(auditCompare.compareClasses(auditAdmin, "E_MID", "S_MATH",
+                                          std::vector<std::string>(), cmpRows)
+                      .success &&
+                  cmpRows.size() == 2,
+              "多班级对比返回 2 个班级");
+        checkNear(cmpRows[0].passRate, 80.0, 1e-9,
+                  "软件2601 期中数学及格率口径为 80.0（百分比数值）");
+
+        // 3. DataAdminService 学生改名同步账号 + 教师增删改 + 成绩删除与清空
+        check(auditDataAdmin
+                  .updateStudent(auditAdmin,
+                                 Student("20260001", "学生甲超管改", "男", 2026,
+                                         "C2601", "13800000000"))
+                  .success,
+              "管理员修改学生姓名成功");
+        check(auditRepo.findAccount("s20260001") != 0 &&
+                  auditRepo.findAccount("s20260001")->getDisplayName() ==
+                      "学生甲超管改",
+              "DataAdminService 修改学生姓名同步更新账号显示名");
+
+        std::vector<std::string> tClasses;
+        tClasses.push_back("C2601");
+        check(auditDataAdmin
+                  .addTeacher(auditAdmin, Teacher("t003", "张老师", tClasses))
+                  .success,
+              "管理员可以新增教师");
+        tClasses.push_back("C2602");
+        check(auditDataAdmin
+                  .updateTeacher(auditAdmin, Teacher("t003", "张老师改", tClasses))
+                  .success,
+              "管理员可以修改教师姓名与任教班级");
+        check(!auditDataAdmin.removeTeacher(auditAdmin, "t001").success,
+              "担任班主任或绑定账号的教师不能删除");
+
+        // 新增测试学生与成绩 -> 删单条成绩 -> 清空剩余成绩 -> 删学生
+        check(auditDataAdmin
+                  .addStudent(auditAdmin, Student("20269999", "待清理学生", "男",
+                                                  2026, "C2601", "13900009999"))
+                  .success,
+              "管理员新增待清理学生成功");
+        GradeService auditGrades(auditRepo, &auditLogs);
+        check(auditGrades
+                  .setScore(auditAdmin, "C2601", "E_MID", "20269999", "S_MATH",
+                            77)
+                  .success &&
+                  auditGrades
+                      .setScore(auditAdmin, "C2601", "E_MID", "20269999",
+                                "S_ENG", 88)
+                      .success,
+              "管理员为待清理学生录入两科成绩成功");
+        check(!auditDataAdmin.removeStudent(auditAdmin, "20269999").success,
+              "仍有成绩的学生无法直接删除");
+        check(auditDataAdmin
+                  .removeScore(auditAdmin, "20269999", "E_MID", "S_MATH")
+                  .success &&
+                  auditRepo.findScore("20269999", "E_MID", "S_MATH") == 0,
+              "管理员可以删除单条成绩记录");
+        int clearedCount = 0;
+        check(auditDataAdmin
+                  .clearStudentScores(auditAdmin, "20269999", clearedCount)
+                  .success &&
+                  clearedCount == 1,
+              "管理员可以一键清空学生剩余成绩记录");
+        check(auditDataAdmin.removeStudent(auditAdmin, "20269999").success,
+              "清空成绩后可顺利删除学生");
+
+        // 4. AccountService 批量初始化、批量启停、批量删除
+        check(auditDataAdmin
+                  .addStudent(auditAdmin, Student("20268888", "批量新生", "女",
+                                                  2026, "C2602", "13700008888"))
+                  .success,
+              "新增无账号学生成功");
+        int batchCreated = 0;
+        check(auditAccounts
+                  .batchCreateMissingAccounts(auditAdmin, "654321", batchCreated)
+                  .success &&
+                  batchCreated == 2 &&
+                  auditRepo.findAccount("s20268888") != 0 &&
+                  auditRepo.findAccount("t003") != 0,
+              "批量初始化自动为未建号学生与教师生成默认账号");
+
+        std::vector<std::string> batchNames;
+        batchNames.push_back("s20268888");
+        batchNames.push_back("t003");
+        int batchUpdated = 0;
+        check(auditAccounts
+                  .batchSetAccountsEnabled(auditAdmin, batchNames, false,
+                                           batchUpdated)
+                  .success &&
+                  batchUpdated == 2 &&
+                  !auditRepo.findAccount("s20268888")->getEnabled() &&
+                  !auditRepo.findAccount("t003")->getEnabled(),
+              "管理员可以批量禁用多个账号");
+
+        std::vector<std::string> badBatch = batchNames;
+        badBatch.push_back("admin");
+        check(!auditAccounts
+                   .batchSetAccountsEnabled(auditAdmin, badBatch, false,
+                                            batchUpdated)
+                   .success,
+              "批量禁用包含当前管理员账号时整批拒绝");
+
+        check(!auditAccounts.batchDeleteAccounts(auditAdmin, batchNames,
+                                                 batchUpdated)
+                   .success,
+              "批量删除仍绑定学生/教师的账号整批拒绝");
+
+        // 5. BackupService 一键备份、列表查询、篡改后恢复、损坏备份拒绝与越权拦截
+        std::string backupPath;
+        check(!auditBackups.createBackup(auditTeacher, backupPath).success,
+              "非管理员不能备份系统数据");
+        check(auditBackups.createBackup(auditAdmin, backupPath).success &&
+                  fileio::isDirectory(backupPath),
+              "管理员可创建完整系统数据备份");
+        std::vector<BackupInfo> backupList;
+        check(auditBackups.listBackups(auditAdmin, backupList).success &&
+                  backupList.size() == 1,
+              "管理员可列出已创建的备份目录");
+
+        // 篡改一个成绩后再从备份恢复
+        check(auditGrades
+                  .setScore(auditAdmin, "C2602", "E_MID", "20260013", "S_MATH",
+                            99)
+                  .success &&
+                  auditRepo.findScore("20260013", "E_MID", "S_MATH")->getScore() ==
+                      99,
+              "恢复前成绩已修改为 99");
+        check(!auditBackups.restoreBackup(auditStudent, backupPath).success,
+              "非管理员不能恢复系统数据");
+        check(auditBackups.restoreBackup(auditAdmin, backupPath).success &&
+                  auditRepo.findScore("20260013", "E_MID", "S_MATH")->getScore() ==
+                      59,
+              "从备份恢复后内存与磁盘数据均还原至备份时状态");
+
+        const std::string brokenBackup = auditBackupDir + "/broken";
+        fileio::ensureDirectory(brokenBackup, error);
+        fileio::writeFile(brokenBackup + "/students.txt", "S1\t坏数据\n", error);
+        check(!auditBackups.restoreBackup(auditAdmin, brokenBackup).success,
+              "残缺或损坏的备份目录被拒绝恢复，当前数据不受影响");
+
+        std::vector<LogEntry> auditLogRows;
+        check(auditLogs.query(auditAdmin, LogFilter(), auditLogRows).success,
+              "审计日志查询成功");
+        bool hasScreenExportLog = false;
+        bool hasBackupLog = false;
+        bool hasRestoreLog = false;
+        for (size_t i = 0; i < auditLogRows.size(); ++i)
+        {
+            if (auditLogRows[i].action == "筛选结果导出" &&
+                auditLogRows[i].result == "成功")
+                hasScreenExportLog = true;
+            if (auditLogRows[i].action == "数据备份" &&
+                auditLogRows[i].result == "成功")
+                hasBackupLog = true;
+            if (auditLogRows[i].action == "数据恢复" &&
+                auditLogRows[i].result == "成功")
+                hasRestoreLog = true;
+        }
+        check(hasScreenExportLog && hasBackupLog && hasRestoreLog,
+              "操作日志完整记录筛选导出、数据备份与数据恢复事件");
     }
 
     std::cout << "\n========================================\n";

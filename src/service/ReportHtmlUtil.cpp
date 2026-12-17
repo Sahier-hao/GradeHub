@@ -7,7 +7,6 @@
 
 #include "../core/TextUtil.h"
 
-#include <ctime>
 #include <iomanip>
 #include <sstream>
 
@@ -72,30 +71,12 @@ std::string percentText(int count, int total)
 
 std::string nowStamp()
 {
-    std::time_t t = std::time(0);
-    std::tm tm;
-    std::tm *local = std::localtime(&t);
-    if (local != 0)
-        tm = *local;
-    else
-        tm = std::tm();
-    char buffer[32];
-    std::strftime(buffer, sizeof(buffer), "%Y%m%d_%H%M%S", &tm);
-    return std::string(buffer);
+    return formatNowStamp();
 }
 
 std::string nowReadable()
 {
-    std::time_t t = std::time(0);
-    std::tm tm;
-    std::tm *local = std::localtime(&t);
-    if (local != 0)
-        tm = *local;
-    else
-        tm = std::tm();
-    char buffer[32];
-    std::strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M:%S", &tm);
-    return std::string(buffer);
+    return formatNowReadable();
 }
 
 std::string shortExamName(const std::string &name)

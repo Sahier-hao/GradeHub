@@ -9,9 +9,10 @@ reports/*.html
 exports/*.txt
 logs/*.txt
 
-# 运行期生成的操作日志与导出文件
+# 运行期生成的操作日志、导出文件与备份
 logs/
 exports/
+backups/
 
 # 编辑器与系统文件
 .claude/

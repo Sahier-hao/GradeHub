@@ -21,6 +21,11 @@
 #include "core/Repository.h"
 #include "data/DemoData.h"
 #include "service/AccountService.h"
+#include "service/BackupService.h"
+#include "service/BatchExportService.h"
+#include "service/CompareService.h"
+#include "service/DataAdminService.h"
+#include "service/ImportService.h"
 #include "service/LogService.h"
 #include "service/AcademicService.h"
 #include "service/AuthService.h"
@@ -29,6 +34,7 @@
 #include "service/LoginHistoryService.h"
 #include "service/RankingService.h"
 #include "service/ReportService.h"
+#include "service/ScreenService.h"
 #include "service/StatisticsService.h"
 #include "service/StudentService.h"
 #include "service/TrendService.h"
@@ -55,6 +61,7 @@ void printUsage()
               << "  --report-dir <目录>  报表目录，默认 reports\n"
               << "  --export-dir <目录>  导出目录，默认 exports\n"
               << "  --log-dir <目录>     操作日志与登录记录目录，默认 logs\n"
+              << "  --backup-dir <目录>  数据备份目录，默认 backups\n"
               << "  --seed-only          仅在数据为空时生成演示数据后退出\n"
               << "  --help               显示帮助\n";
 }
@@ -69,6 +76,7 @@ int main(int argc, char **argv)
     std::string reportDir = "reports";
     std::string exportDir = "exports";
     std::string logDir = "logs";
+    std::string backupDir = "backups";
     bool seedOnly = false;
 
     for (int i = 1; i < argc; ++i)
@@ -89,6 +97,10 @@ int main(int argc, char **argv)
         else if (arg == "--log-dir" && i + 1 < argc)
         {
             logDir = argv[++i];
+        }
+        else if (arg == "--backup-dir" && i + 1 < argc)
+        {
+            backupDir = argv[++i];
         }
         else if (arg == "--seed-only")
         {
@@ -146,17 +158,27 @@ int main(int argc, char **argv)
     TrendService trends(repo);
     ReportService reports(repo, stats, trends, reportDir, &logs);
     AccountService accounts(repo, &logs);
-    StudentService students(repo);
+    StudentService students(repo, &logs);
     AcademicService academics(repo, rankings);
-    ExportService exports(repo, rankings, stats, trends, exportDir);
-    LoginHistoryService loginHistory(logDir);
+    ExportService exports(repo, rankings, stats, trends, exportDir, &logs);
+    LoginHistoryService loginHistory(logDir, &logs);
+    DataAdminService dataAdmin(repo, &logs);
+    CompareService compare(repo, stats);
+    ImportService importer(repo, grades, &logs);
+    BatchExportService batchExports(repo, rankings, stats, trends, logs,
+                                    exportDir);
+    ScreenService screen(repo, &logs);
+    BackupService backups(repo, backupDir, &logs);
 
     std::cout << "数据目录：" << dataDir << "    报表目录：" << reportDir
               << "    导出目录：" << exportDir << "    日志目录：" << logDir
-              << "\n";
+              << "    备份目录：" << backupDir << "\n";
 
-    ConsoleApp app(repo, auth, grades, rankings, stats, trends, reports, students,
-                   academics, exports, loginHistory, accounts, logs);
+    ServiceContext context(repo, auth, grades, rankings, stats, trends, reports,
+                           students, academics, exports, loginHistory, accounts,
+                           logs, dataAdmin, compare, importer, batchExports,
+                           screen, backups);
+    ConsoleApp app(context);
     app.run();
 
     if (!repo.save(error))

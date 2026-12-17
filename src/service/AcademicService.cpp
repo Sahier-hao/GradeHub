@@ -1,38 +1,23 @@
 // ============================================================
 //  AcademicService.cpp
 //  说明：个人学业概览复用 RankingService 的 1、1、3 名次规则；
-//        学业评定只纳入该考试所有科目均有正常成绩的学生。缺考或
-//        未录入学生单列，不把缺失数据误判为 0 分或挂科。
+//        同一场考试科目集合固定，总分排名与平均分排名等价，单次构建即可；
+//        学业评定由 AcademicPolicy 驱动，缺考或未录入学生单列不误判挂科。
 // ============================================================
 
 #include "AcademicService.h"
 
 #include <algorithm>
+#include <cmath>
 #include <sstream>
+
+#include "AccessGuard.h"
 
 namespace gradehub
 {
 
 namespace
 {
-
-Result checkTeacherScope(const Repository &repo, const SessionUser &user,
-                         const std::string &classId)
-{
-    if (repo.findClass(classId) == 0)
-        return Result::fail("班级不存在: " + classId);
-    if (user.isAdmin())
-        return Result::ok();
-    if (!user.isTeacher())
-        return Result::fail("越权：该操作仅限教师或管理员");
-
-    const Teacher *teacher = repo.findTeacher(user.linkId);
-    if (teacher == 0)
-        return Result::fail("教师信息不存在: " + user.linkId);
-    if (!teacher->teaches(classId))
-        return Result::fail("越权：您不任教该班级");
-    return Result::ok();
-}
 
 const RankRow *findRank(const RankingResult &ranking,
                         const std::string &studentId)
@@ -52,36 +37,30 @@ bool assessmentOrder(const AssessmentRow &a, const AssessmentRow &b)
     return a.studentId < b.studentId;
 }
 
-WarningLevel warningFor(double gpa, int failedCount, int rank,
-                        int participantCount)
+int topRankCutoff(int participantCount, double ratio)
 {
-    bool bottomTwenty = participantCount > 0 &&
-                        rank * 5 > participantCount * 4;
-    if (failedCount >= 3 || gpa < 1.0)
-        return WarningLevel::Red;
-    if (failedCount == 2 || gpa < 2.0)
-        return WarningLevel::Orange;
-    if (failedCount == 1 || gpa < 2.5 || bottomTwenty)
-        return WarningLevel::Yellow;
-    return WarningLevel::None;
+    if (participantCount <= 0 || ratio <= 0.0)
+        return 0;
+    return static_cast<int>(
+        std::ceil(static_cast<double>(participantCount) * ratio - 1e-9));
 }
 
-ScholarshipLevel scholarshipFor(double gpa, int failedCount, int rank,
-                                int participantCount)
+double computeGradePointWithPolicy(int score, int fullMark, int passMark,
+                                   const AcademicPolicy &policy)
 {
-    if (failedCount != 0)
-        return ScholarshipLevel::None;
-
-    int firstCut = (participantCount + 9) / 10;
-    int secondCut = (participantCount * 3 + 9) / 10;
-    int thirdCut = (participantCount + 1) / 2;
-    if (gpa >= 3.5 && rank <= firstCut)
-        return ScholarshipLevel::First;
-    if (gpa >= 3.0 && rank <= secondCut)
-        return ScholarshipLevel::Second;
-    if (gpa >= 2.5 && rank <= thirdCut)
-        return ScholarshipLevel::Third;
-    return ScholarshipLevel::None;
+    if (fullMark <= 0 || score < passMark)
+        return 0.0;
+    int percent = static_cast<int>(
+        static_cast<double>(score) * 100.0 / static_cast<double>(fullMark));
+    if (percent >= policy.gpaBand4)
+        return 4.0;
+    if (percent >= policy.gpaBand3)
+        return 3.0;
+    if (percent >= policy.gpaBand2)
+        return 2.0;
+    if (percent >= policy.gpaBand1)
+        return 1.0;
+    return 0.0;
 }
 
 } // namespace
@@ -118,24 +97,61 @@ std::string scholarshipLevelText(ScholarshipLevel level)
     return "不进入建议名单";
 }
 
+double AcademicService::gradePointOf(int score, int fullMark,
+                                     int passMark) const
+{
+    return computeGradePointWithPolicy(score, fullMark, passMark, policy_);
+}
+
 double AcademicService::scoreToGradePoint(int score, int fullMark,
                                           int passMark)
 {
-    if (fullMark <= 0)
-        return 0.0;
-    if (score < passMark)
-        return 0.0;
-    int percent = static_cast<int>(
-        static_cast<double>(score) * 100.0 / static_cast<double>(fullMark));
-    if (percent >= 90)
-        return 4.0;
-    if (percent >= 80)
-        return 3.0;
-    if (percent >= 70)
-        return 2.0;
-    if (percent >= 60)
-        return 1.0;
-    return 0.0;
+    return computeGradePointWithPolicy(score, fullMark, passMark,
+                                       AcademicPolicy());
+}
+
+WarningLevel AcademicService::evaluateWarning(double gpa, int failedCount,
+                                              int rank,
+                                              int participantCount) const
+{
+    bool inBottomBand =
+        participantCount > 0 && policy_.yellowBottomRatio > 0.0 &&
+        static_cast<double>(rank) >
+            static_cast<double>(participantCount) *
+                    (1.0 - policy_.yellowBottomRatio) +
+                1e-9;
+
+    if (failedCount >= policy_.redFailedCount || gpa < policy_.redGpaThreshold)
+        return WarningLevel::Red;
+    if (failedCount >= policy_.orangeFailedCount ||
+        gpa < policy_.orangeGpaThreshold)
+        return WarningLevel::Orange;
+    if (failedCount >= policy_.yellowFailedCount ||
+        gpa < policy_.yellowGpaThreshold || inBottomBand)
+        return WarningLevel::Yellow;
+    return WarningLevel::None;
+}
+
+ScholarshipLevel AcademicService::evaluateScholarship(
+    double gpa, int failedCount, int rank, int participantCount) const
+{
+    if (failedCount != 0)
+        return ScholarshipLevel::None;
+
+    int firstCut =
+        topRankCutoff(participantCount, policy_.firstScholarshipTopRatio);
+    int secondCut =
+        topRankCutoff(participantCount, policy_.secondScholarshipTopRatio);
+    int thirdCut =
+        topRankCutoff(participantCount, policy_.thirdScholarshipTopRatio);
+
+    if (gpa >= policy_.firstScholarshipGpa && rank <= firstCut)
+        return ScholarshipLevel::First;
+    if (gpa >= policy_.secondScholarshipGpa && rank <= secondCut)
+        return ScholarshipLevel::Second;
+    if (gpa >= policy_.thirdScholarshipGpa && rank <= thirdCut)
+        return ScholarshipLevel::Third;
+    return ScholarshipLevel::None;
 }
 
 Result AcademicService::assessStudent(const SessionUser &user,
@@ -193,32 +209,26 @@ Result AcademicService::assessStudent(const SessionUser &user,
         if (rankRow != 0)
             row.rank = rankRow->rank;
         out.subjects.push_back(row);
-        pointSum += scoreToGradePoint(record->getScore(),
-                                      subject->getFullMark(),
-                                      subject->getPassMark());
+        pointSum += gradePointOf(record->getScore(), subject->getFullMark(),
+                                 subject->getPassMark());
     }
 
+    // 同一考试科目数恒定，总分与平均分名次严格一致，只需构建一次总分排名。
     RankingResult totalRanking;
     Result totalResult =
         rankings_.build(user, cls->getId(), examId, RankMetric::Total, "",
                         SortOrder::Descending, totalRanking);
     if (!totalResult.success)
         return totalResult;
-    RankingResult averageRanking;
-    Result averageResult =
-        rankings_.build(user, cls->getId(), examId, RankMetric::Average, "",
-                        SortOrder::Descending, averageRanking);
-    if (!averageResult.success)
-        return averageResult;
 
     const RankRow *total = findRank(totalRanking, student->getId());
-    const RankRow *average = findRank(averageRanking, student->getId());
     if (total != 0)
+    {
         out.totalRank = total->rank;
-    if (average != 0)
-        out.averageRank = average->rank;
-    out.participantCount = static_cast<int>(averageRanking.rows.size());
-    out.complete = complete && total != 0 && average != 0;
+        out.averageRank = total->rank;
+    }
+    out.participantCount = static_cast<int>(totalRanking.rows.size());
+    out.complete = complete && total != 0;
     out.gpa = subjectIds.empty()
                   ? 0.0
                   : pointSum / static_cast<double>(subjectIds.size());
@@ -233,9 +243,10 @@ Result AcademicService::assessClass(const SessionUser &user,
                                     AssessmentBoard &out) const
 {
     out = AssessmentBoard();
-    Result access = checkTeacherScope(repo_, user, classId);
-    if (!access.success)
-        return access;
+    Result accessResult =
+        access::requireTeacherOrAdminForClass(repo_, user, classId);
+    if (!accessResult.success)
+        return accessResult;
 
     const ClassGroup *cls = repo_.findClass(classId);
     const Exam *exam = repo_.findExam(examId);
@@ -249,7 +260,7 @@ Result AcademicService::assessClass(const SessionUser &user,
 
     RankingResult ranking;
     Result ranked =
-        rankings_.build(user, classId, examId, RankMetric::Average, "",
+        rankings_.build(user, classId, examId, RankMetric::Total, "",
                         SortOrder::Descending, ranking);
     if (!ranked.success)
         return ranked;
@@ -275,14 +286,12 @@ Result AcademicService::assessClass(const SessionUser &user,
             {
                 if (!reason.empty())
                     reason += "、";
-                reason += subjectName +
-                          (record == 0 ? "未录入" : "缺考");
+                reason += subjectName + (record == 0 ? "未录入" : "缺考");
                 continue;
             }
 
-            pointSum += scoreToGradePoint(record->getScore(),
-                                          subject->getFullMark(),
-                                          subject->getPassMark());
+            pointSum += gradePointOf(record->getScore(), subject->getFullMark(),
+                                     subject->getPassMark());
             if (record->getScore() < subject->getPassMark())
                 ++failedCount;
         }
@@ -291,7 +300,7 @@ Result AcademicService::assessClass(const SessionUser &user,
         if (!reason.empty() || rankRow == 0)
         {
             if (reason.empty())
-                reason = "缺少可比较的平均分排名";
+                reason = "缺少可比较的综合排名";
             out.excluded.push_back(student->getName() + "（" +
                                    student->getId() + "）：" + reason);
             continue;
@@ -305,10 +314,10 @@ Result AcademicService::assessClass(const SessionUser &user,
                       : pointSum / static_cast<double>(subjectIds.size());
         row.failedCount = failedCount;
         row.rank = rankRow->rank;
-        row.warning =
-            warningFor(row.gpa, failedCount, row.rank, out.participantCount);
-        row.scholarship = scholarshipFor(row.gpa, failedCount, row.rank,
-                                         out.participantCount);
+        row.warning = evaluateWarning(row.gpa, failedCount, row.rank,
+                                      out.participantCount);
+        row.scholarship = evaluateScholarship(row.gpa, failedCount, row.rank,
+                                              out.participantCount);
         out.rows.push_back(row);
     }
 

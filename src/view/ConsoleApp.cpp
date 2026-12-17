@@ -50,41 +50,29 @@ void ConsoleApp::loginAndRun()
         return;
 
     const Account *account = 0;
-    Result result = auth_.login(username, password, account);
+    Result result = ctx_.auth.login(username, password, account);
     if (!result.success)
     {
         std::cout << "登录失败：" << result.message << "\n";
         return;
     }
 
+    // 登录成功已由 AuthService 统一记入 LogService，LoginHistoryService 直接投影查询，不再重复写第二份文件。
     SessionUser user(account->getUsername(), account->getRole(),
                      account->getLinkId(), account->getDisplayName());
 
     std::unique_ptr<UserSession> session;
-    Result historyResult = loginHistory_.recordLogin(user);
-    if (!historyResult.success)
-        std::cout << "提示：登录记录写入失败：" << historyResult.message << "\n";
-
     if (user.isAdmin())
     {
-        session.reset(new AdminSession(user, repo_, grades_, rankings_, stats_,
-                                       trends_, reports_, auth_, students_,
-                                       academics_, exports_, loginHistory_,
-                                         accounts_, logs_));
+        session.reset(new AdminSession(user, ctx_));
     }
     else if (user.isStudent())
     {
-        session.reset(new StudentSession(user, repo_, grades_, rankings_, stats_,
-                                         trends_, reports_, auth_, students_,
-                                         academics_, exports_, loginHistory_,
-                                         accounts_, logs_));
+        session.reset(new StudentSession(user, ctx_));
     }
     else if (user.isTeacher())
     {
-        session.reset(new TeacherSession(user, repo_, grades_, rankings_, stats_,
-                                         trends_, reports_, auth_, students_,
-                                         academics_, exports_, loginHistory_,
-                                         accounts_, logs_));
+        session.reset(new TeacherSession(user, ctx_));
     }
     else
     {

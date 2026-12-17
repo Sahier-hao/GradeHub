@@ -60,7 +60,30 @@ bool rowLess(const ScreenRow &left, const ScreenRow &right,
     return false;
 }
 
+struct ScreenRowComparator
+{
+    const std::vector<ScreenSortKey> &keys;
+    explicit ScreenRowComparator(const std::vector<ScreenSortKey> &k)
+        : keys(k) {}
+    bool operator()(const ScreenRow &a, const ScreenRow &b) const
+    {
+        return rowLess(a, b, keys);
+    }
+};
+
 } // namespace
+
+void ScreenService::logEvent(const SessionUser &user, const std::string &action,
+                             const std::string &target,
+                             const std::string &result,
+                             const std::string &detail) const
+{
+    if (logger_ != 0)
+    {
+        logger_->record(user.username, roleToToken(user.role), action, target,
+                        result, detail);
+    }
+}
 
 std::string ScreenService::fieldName(int field)
 {
@@ -235,7 +258,7 @@ Result ScreenService::screen(const SessionUser &user, const ScreenFilter &filter
                          row.scoreStatus != ScoreStatus::Normal))
                         continue;
                     if (filter.status == "absent" &&
-                        (row.hasRecord || row.scoreStatus != ScoreStatus::Absent))
+                        (!row.hasRecord || row.scoreStatus != ScoreStatus::Absent))
                         continue;
                     if (filter.status == "missing" && row.hasRecord)
                         continue;
@@ -262,10 +285,7 @@ Result ScreenService::screen(const SessionUser &user, const ScreenFilter &filter
         keys.push_back(ScreenSortKey(6, true));
         keys.push_back(ScreenSortKey(4, true));
     }
-    std::stable_sort(out.begin(), out.end(),
-                     [&keys](const ScreenRow &a, const ScreenRow &b) {
-                         return rowLess(a, b, keys);
-                     });
+    std::stable_sort(out.begin(), out.end(), ScreenRowComparator(keys));
     return Result::ok();
 }
 
@@ -274,24 +294,35 @@ Result ScreenService::exportRows(const SessionUser &user,
                                  const std::string &path) const
 {
     if (user.isStudent())
+    {
+        logEvent(user, "筛选结果导出", path, "失败", "越权：学生不能导出");
         return Result::fail("越权：学生不能导出筛选结果");
+    }
 
     std::ostringstream oss;
     oss << "学号\t姓名\t班级\t考试\t科目\t状态\t分数\n";
     for (size_t i = 0; i < rows.size(); ++i)
     {
         const ScreenRow &row = rows[i];
-        oss << row.studentId << '\t' << row.studentName << '\t'
-            << row.className << '\t' << row.examName << '\t'
-            << row.subjectName << '\t' << statusText(row) << '\t';
+        oss << sanitizeTsvField(row.studentId) << '\t'
+            << sanitizeTsvField(row.studentName) << '\t'
+            << sanitizeTsvField(row.className) << '\t'
+            << sanitizeTsvField(row.examName) << '\t'
+            << sanitizeTsvField(row.subjectName) << '\t' << statusText(row)
+            << '\t';
         if (statusText(row) == "正常")
             oss << row.score;
         oss << '\n';
     }
     std::string error;
     if (!fileio::writeFile(path, ensureUtf8Bom(oss.str()), error))
+    {
+        logEvent(user, "筛选结果导出", path, "失败", error);
         return Result::fail("筛选结果导出失败：" + error);
-    return Result::ok("已导出 " + std::to_string(rows.size()) + " 条到 " + path);
+    }
+    std::string msg = "已导出 " + std::to_string(rows.size()) + " 条到 " + path;
+    logEvent(user, "筛选结果导出", path, "成功", msg);
+    return Result::ok(msg);
 }
 
 } // namespace gradehub

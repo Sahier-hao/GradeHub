@@ -40,6 +40,21 @@ public:
     // 删除账号。被学生/教师引用的账号拒绝删除，只能禁用。
     Result deleteAccount(const SessionUser &actor, const std::string &username);
 
+    // 批量初始化：为所有尚无登录账号的学生/教师创建默认账号（studentId -> s+id，teacherId -> id）。
+    Result batchCreateMissingAccounts(const SessionUser &actor,
+                                      const std::string &defaultPassword,
+                                      int &createdCount);
+
+    // 批量启用/禁用账号；整批校验通过后一次提交。
+    Result batchSetAccountsEnabled(const SessionUser &actor,
+                                   const std::vector<std::string> &usernames,
+                                   bool enabled, int &updatedCount);
+
+    // 批量删除账号；整批校验通过后一次提交。
+    Result batchDeleteAccounts(const SessionUser &actor,
+                               const std::vector<std::string> &usernames,
+                               int &deletedCount);
+
     // 本人修改密码，需要校验旧密码（学生/教师/管理员的账号管理公共部分）。
     Result changeOwnPassword(const SessionUser &actor,
                              const std::string &oldPassword,

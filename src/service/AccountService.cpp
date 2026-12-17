@@ -4,6 +4,9 @@
 
 #include "AccountService.h"
 
+#include <set>
+#include <sstream>
+
 #include "../core/TextUtil.h"
 
 namespace gradehub
@@ -228,6 +231,197 @@ Result AccountService::deleteAccount(const SessionUser &actor,
     Result result = commit(snapshot, "已删除账号：" + name);
     logEvent(actor, "删除账号", name, result.success ? "成功" : "失败",
              result.success ? std::string() : result.message);
+    return result;
+}
+
+Result AccountService::batchCreateMissingAccounts(
+    const SessionUser &actor, const std::string &defaultPassword,
+    int &createdCount)
+{
+    createdCount = 0;
+    Result guard = requireAdmin(actor, "批量新建账号");
+    if (!guard.success)
+        return guard;
+
+    if (defaultPassword.size() < 6 || defaultPassword.size() > 20)
+        return Result::fail("初始密码长度必须为 6-20 个字符");
+
+    std::set<std::string> linkedStudents;
+    std::set<std::string> linkedTeachers;
+    for (size_t i = 0; i < repo_.data().accounts.size(); ++i)
+    {
+        const Account &a = repo_.data().accounts[i];
+        if (a.getRole() == Role::Student && !a.getLinkId().empty())
+            linkedStudents.insert(a.getLinkId());
+        else if (a.getRole() == Role::Teacher && !a.getLinkId().empty())
+            linkedTeachers.insert(a.getLinkId());
+    }
+
+    std::vector<Account> snapshot = repo_.data().accounts;
+    for (size_t i = 0; i < repo_.data().students.size(); ++i)
+    {
+        const Student &s = repo_.data().students[i];
+        if (linkedStudents.find(s.getId()) != linkedStudents.end())
+            continue;
+        std::string username = "s" + s.getId();
+        if (repo_.findAccount(username) != 0)
+            continue;
+        repo_.data().accounts.push_back(Account(username, defaultPassword,
+                                                Role::Student, s.getId(),
+                                                s.getName(), true));
+        linkedStudents.insert(s.getId());
+        ++createdCount;
+    }
+
+    for (size_t i = 0; i < repo_.data().teachers.size(); ++i)
+    {
+        const Teacher &t = repo_.data().teachers[i];
+        if (linkedTeachers.find(t.getId()) != linkedTeachers.end())
+            continue;
+        std::string username = t.getId();
+        if (repo_.findAccount(username) != 0)
+            continue;
+        repo_.data().accounts.push_back(Account(username, defaultPassword,
+                                                Role::Teacher, t.getId(),
+                                                t.getName(), true));
+        linkedTeachers.insert(t.getId());
+        ++createdCount;
+    }
+
+    if (createdCount == 0)
+        return Result::ok("所有学生和教师均已有对应账号，无需新增");
+
+    std::ostringstream oss;
+    oss << "已批量创建 " << createdCount << " 个默认账号";
+    Result result = commit(snapshot, oss.str());
+    if (!result.success)
+        createdCount = 0;
+    logEvent(actor, "批量新建账号", "-", result.success ? "成功" : "失败",
+             result.success ? oss.str() : result.message);
+    return result;
+}
+
+Result AccountService::batchSetAccountsEnabled(
+    const SessionUser &actor, const std::vector<std::string> &usernames,
+    bool enabled, int &updatedCount)
+{
+    updatedCount = 0;
+    const char *action = enabled ? "批量启用账号" : "批量禁用账号";
+    Result guard = requireAdmin(actor, action);
+    if (!guard.success)
+        return guard;
+
+    std::vector<std::string> targets;
+    std::set<std::string> seen;
+    for (size_t i = 0; i < usernames.size(); ++i)
+    {
+        std::string name = trimText(usernames[i]);
+        if (name.empty() || seen.find(name) != seen.end())
+            continue;
+        seen.insert(name);
+        targets.push_back(name);
+    }
+    if (targets.empty())
+        return Result::fail("请至少指定一个账号");
+
+    int disabledAdmins = 0;
+    for (size_t i = 0; i < targets.size(); ++i)
+    {
+        const Account *acc = repo_.findAccount(targets[i]);
+        if (acc == 0)
+            return Result::fail("账号不存在：" + targets[i]);
+        if (!enabled)
+        {
+            if (targets[i] == actor.username)
+                return Result::fail("不能禁用当前登录的账号：" + targets[i]);
+            if (acc->getRole() == Role::Admin && acc->getEnabled())
+                ++disabledAdmins;
+        }
+    }
+    if (!enabled && enabledAdminCount() - disabledAdmins < 1)
+        return Result::fail("至少要保留一个启用的管理员账号");
+
+    std::vector<Account> snapshot = repo_.data().accounts;
+    for (size_t i = 0; i < targets.size(); ++i)
+    {
+        Account *acc = findMutable(targets[i]);
+        if (acc != 0 && acc->getEnabled() != enabled)
+        {
+            acc->setEnabled(enabled);
+            ++updatedCount;
+        }
+    }
+
+    std::ostringstream oss;
+    oss << (enabled ? "已批量启用 " : "已批量禁用 ") << updatedCount
+        << " 个账号";
+    Result result = commit(snapshot, oss.str());
+    if (!result.success)
+        updatedCount = 0;
+    logEvent(actor, action, "-", result.success ? "成功" : "失败",
+             result.success ? oss.str() : result.message);
+    return result;
+}
+
+Result AccountService::batchDeleteAccounts(
+    const SessionUser &actor, const std::vector<std::string> &usernames,
+    int &deletedCount)
+{
+    deletedCount = 0;
+    Result guard = requireAdmin(actor, "批量删除账号");
+    if (!guard.success)
+        return guard;
+
+    std::vector<std::string> targets;
+    std::set<std::string> seen;
+    for (size_t i = 0; i < usernames.size(); ++i)
+    {
+        std::string name = trimText(usernames[i]);
+        if (name.empty() || seen.find(name) != seen.end())
+            continue;
+        seen.insert(name);
+        targets.push_back(name);
+    }
+    if (targets.empty())
+        return Result::fail("请至少指定一个账号");
+
+    int removedEnabledAdmins = 0;
+    for (size_t i = 0; i < targets.size(); ++i)
+    {
+        const Account *acc = repo_.findAccount(targets[i]);
+        if (acc == 0)
+            return Result::fail("账号不存在：" + targets[i]);
+        if (targets[i] == actor.username)
+            return Result::fail("不能删除当前登录的账号：" + targets[i]);
+        std::string reason;
+        if (isReferenced(*acc, reason))
+            return Result::fail("拒绝删除 " + targets[i] + "：" + reason);
+        if (acc->getRole() == Role::Admin && acc->getEnabled())
+            ++removedEnabledAdmins;
+    }
+    if (enabledAdminCount() - removedEnabledAdmins < 1)
+        return Result::fail("至少要保留一个启用的管理员账号");
+
+    std::vector<Account> snapshot = repo_.data().accounts;
+    std::vector<Account> remaining;
+    remaining.reserve(repo_.data().accounts.size());
+    for (size_t i = 0; i < repo_.data().accounts.size(); ++i)
+    {
+        const Account &a = repo_.data().accounts[i];
+        if (seen.find(a.getUsername()) != seen.end())
+            ++deletedCount;
+        else
+            remaining.push_back(a);
+    }
+    repo_.data().accounts.swap(remaining);
+
+    std::ostringstream oss;
+    oss << "已批量删除 " << deletedCount << " 个账号";
+    Result result = commit(snapshot, oss.str());
+    if (!result.success)
+        deletedCount = 0;
+    logEvent(actor, "批量删除账号", "-", result.success ? "成功" : "失败",
+             result.success ? oss.str() : result.message);
     return result;
 }
 

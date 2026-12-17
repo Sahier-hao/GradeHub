@@ -71,6 +71,27 @@ void UserSession::printSessionHeader() const
     std::cout << "\n";
 }
 
+bool UserSession::handlePasswordChange() const
+{
+    std::string oldPassword, newPassword, confirmed;
+    if (!readLine("原密码: ", oldPassword))
+        return false;
+    if (!readLine("新密码（6-20 个字符）: ", newPassword))
+        return false;
+    if (!readLine("再次输入新密码: ", confirmed))
+        return false;
+    if (newPassword != confirmed)
+    {
+        std::cout << "两次输入的新密码不一致。\n";
+        return true;
+    }
+
+    Result result = auth_.changePassword(user_, oldPassword, newPassword);
+    std::cout << (result.success ? "修改成功：" : "修改失败：")
+              << result.message << "\n";
+    return true;
+}
+
 bool UserSession::chooseClass(std::string &classId) const
 {
     std::vector<const ClassGroup *> visible;

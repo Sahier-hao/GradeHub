@@ -83,19 +83,14 @@ bool StudentSession::handle(int choice)
 
 bool StudentSession::handleProfile() const
 {
-    const Student *student = repo_.findStudent(user_.linkId);
-    if (student == 0)
+    StudentProfile profile;
+    Result result = students_.getStudentProfile(user_, user_.linkId, profile);
+    if (!result.success)
     {
-        std::cout << "个人信息不存在。\n";
+        std::cout << "个人信息查询失败：" << result.message << "\n";
         return true;
     }
-    const ClassGroup *cls = repo_.findClass(student->getClassId());
-    if (cls == 0)
-    {
-        std::cout << "学生所在班级不存在。\n";
-        return true;
-    }
-    printStudentProfile(*student, *cls);
+    printStudentProfile(profile.student, profile.classGroup);
     return true;
 }
 
@@ -151,27 +146,6 @@ bool StudentSession::handleLoginHistory() const
         return true;
     }
     printLoginHistory(entries);
-    return true;
-}
-
-bool StudentSession::handlePasswordChange() const
-{
-    std::string oldPassword, newPassword, confirmed;
-    if (!readLine("原密码: ", oldPassword))
-        return false;
-    if (!readLine("新密码（6-20 个字符）: ", newPassword))
-        return false;
-    if (!readLine("再次输入新密码: ", confirmed))
-        return false;
-    if (newPassword != confirmed)
-    {
-        std::cout << "两次输入的新密码不一致。\n";
-        return true;
-    }
-
-    Result result = auth_.changePassword(user_, oldPassword, newPassword);
-    std::cout << (result.success ? "修改成功：" : "修改失败：")
-              << result.message << "\n";
     return true;
 }
 

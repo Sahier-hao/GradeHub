@@ -9,28 +9,15 @@
 
 #include <sstream>
 
+#include "AccessGuard.h"
+
 namespace gradehub
 {
 
 Result GradeService::checkClassAccess(const SessionUser &user,
                                       const std::string &classId) const
 {
-    if (repo_.findClass(classId) == 0)
-        return Result::fail("班级不存在: " + classId);
-
-    if (user.isAdmin())
-        return Result::ok();
-
-    if (!user.isTeacher())
-        return Result::fail("越权：该操作仅限教师或管理员");
-
-    const Teacher *teacher = repo_.findTeacher(user.linkId);
-    if (teacher == 0)
-        return Result::fail("教师信息不存在: " + user.linkId);
-    if (!teacher->teaches(classId))
-        return Result::fail("越权：您不任教该班级");
-
-    return Result::ok();
+    return access::requireTeacherOrAdminForClass(repo_, user, classId);
 }
 
 Result GradeService::checkStudentInClass(const std::string &classId,
