@@ -194,9 +194,16 @@ int main()
     check(reloaded.findClass("C2602") != 0 &&
               reloaded.findClass("C2602")->getName() == "软件2602",
           "中文班级保存/读取一致");
-    check(reloaded.findScore("20260013", "E_MID", "S_MATH") != 0 &&
-              reloaded.findScore("20260013", "E_MID", "S_MATH")->getScore() == 59,
-          "学生辛期中数学初始为 59");
+    check(reloaded.findSubject("S_MATH") != 0 &&
+              reloaded.findSubject("S_MATH")->getCredit() == 5.0 &&
+              reloaded.findSubject("S_ENG") != 0 &&
+              reloaded.findSubject("S_ENG")->getCredit() == 3.0 &&
+              reloaded.findSubject("S_CS") != 0 &&
+              reloaded.findSubject("S_CS")->getCredit() == 4.0,
+          "课程学分保存/读取一致：高等数学 5、大学英语 3、C++ 4");
+    check(reloaded.findScore("20260013", "E_T1", "S_MATH") != 0 &&
+              reloaded.findScore("20260013", "E_T1", "S_MATH")->getScore() == 59,
+          "学生辛第一学期数学初始为 59");
 
     // ---------- 2. 业务服务 ----------
     GradeService grades(repo);
@@ -265,50 +272,48 @@ int main()
     check(restoreStudent.success, "学生信息编辑结果可恢复");
 
     AcademicOverview academic;
-    Result midAcademicDenied =
-        academics.assessStudent(student, "E_MID", academic);
-    check(!midAcademicDenied.success &&
-              contains(midAcademicDenied.message, "期末"),
-          "期中考试不参与学生个人绩点计算");
+    Result firstSemesterAcademic =
+        academics.assessStudent(student, "E_T1", academic);
+    check(firstSemesterAcademic.success && academic.complete,
+          "学生可查看第一学期个人学业数据（含绩点与排名）");
 
     Result academicResult =
-        academics.assessStudent(student, "E_FINAL", academic);
+        academics.assessStudent(student, "E_T2", academic);
     check(academicResult.success && academic.complete,
-          "学生期末个人学业数据生成成功");
-    checkNear(academic.gpa, 4.0 / 3.0, 1e-9,
-              "个人期末绩点按三科 4.0 制分段平均");
+          "学生第二学期个人学业数据生成成功");
+    checkNear(academic.gpa, 1.25, 1e-9,
+              "个人学期绩点按学分加权：高等数学 5×1.0 + 大学英语 3×2.0 + C++ 4×1.0 除以 12");
     check(academic.totalRank == 4 && academic.averageRank == 4 &&
               academic.participantCount == 4,
-          "个人期末总分/平均分排名为 4 / 4 人");
+          "个人第二学期总分/平均分排名为 4 / 4 人");
     check(academic.subjects.size() == 3 && academic.subjects[0].rank == 4,
-          "个人期末单科排名与班级排名一致");
+          "个人第二学期单科排名与班级排名一致");
 
     RankingResult studentRanking;
-    check(rankings.build(student, "C2602", "E_MID", RankMetric::Subject,
+    check(rankings.build(student, "C2602", "E_T1", RankMetric::Subject,
                          "S_MATH", SortOrder::Descending, studentRanking)
               .success,
           "学生可查看本班单科排名");
     SessionUser firstClassStudent("s20260001", Role::Student, "20260001",
                                   "学生甲");
-    check(!rankings.build(firstClassStudent, "C2602", "E_MID",
+    check(!rankings.build(firstClassStudent, "C2602", "E_T1",
                           RankMetric::Subject, "S_MATH",
                           SortOrder::Descending, studentRanking)
                .success,
           "学生不能查看其他班排名");
 
     AssessmentBoard assessment;
-    Result midAssessDenied =
-        academics.assessClass(teacher, "C2601", "E_MID", assessment);
-    check(!midAssessDenied.success &&
-              contains(midAssessDenied.message, "期末"),
-          "期中考试不参与班级学业预警与奖学金评定");
+    Result firstAssess =
+        academics.assessClass(teacher, "C2601", "E_T1", assessment);
+    check(firstAssess.success && assessment.rows.size() == 5,
+          "第一学期也可生成班级学业预警与奖学金评定");
 
     Result assessed =
-        academics.assessClass(teacher, "C2601", "E_FINAL", assessment);
+        academics.assessClass(teacher, "C2601", "E_T2", assessment);
     check(assessed.success && assessment.rows.size() == 4 &&
               assessment.excluded.size() == 1 &&
               contains(assessment.excluded[0], "学生丁"),
-          "教师可生成期末班级学业评定，缺考学生单列排除");
+          "教师可生成第二学期班级学业评定，缺考学生单列排除");
     const AssessmentRow *firstScholar = 0;
     const AssessmentRow *yellowRow = 0;
     for (size_t i = 0; i < assessment.rows.size(); ++i)
@@ -320,15 +325,15 @@ int main()
     }
     check(firstScholar != 0 &&
               firstScholar->scholarship == ScholarshipLevel::First,
-          "期末绩点高、无挂科、排名第一进入一等奖学金建议");
+          "第二学期绩点高、无挂科、排名第一进入一等奖学金建议");
     check(yellowRow != 0 && yellowRow->warning == WarningLevel::Yellow,
-          "期末绩点偏低且排名靠后触发黄色预警");
+          "第二学期绩点偏低且排名靠后触发黄色预警");
     Result deniedAssessment =
-        academics.assessClass(student, "C2602", "E_FINAL", assessment);
+        academics.assessClass(student, "C2602", "E_T2", assessment);
     check(!deniedAssessment.success && contains(deniedAssessment.message, "越权"),
           "学生不能生成班级评定");
 
-    assessed = academics.assessClass(teacher, "C2602", "E_FINAL", assessment);
+    assessed = academics.assessClass(teacher, "C2602", "E_T2", assessment);
     const AssessmentRow *orangeRow = 0;
     for (size_t i = 0; i < assessment.rows.size(); ++i)
     {
@@ -337,7 +342,7 @@ int main()
     }
     check(assessed.success && assessment.rows.size() == 4 &&
               orangeRow != 0 && orangeRow->warning == WarningLevel::Orange,
-          "软件2602 期末评定中低绩点学生触发橙色预警");
+          "软件2602 第二学期评定中低绩点学生触发橙色预警");
 
     std::string personalExport;
     Result exported = exports.exportStudentReport(student, "S_MATH",
@@ -360,17 +365,17 @@ int main()
               contains(readText(rosterExport), "学生甲"),
           "教师可批量导出班级学生信息");
     std::string gradeExport;
-    check(exports.exportClassGrades(teacher, "C2602", "E_MID", gradeExport)
+    check(exports.exportClassGrades(teacher, "C2602", "E_T1", gradeExport)
               .success &&
               contains(readText(gradeExport), "数学"),
           "教师可导出班级全科成绩单");
     std::string rankingExport;
-    check(exports.exportClassRankings(teacher, "C2602", "E_MID", rankingExport)
+    check(exports.exportClassRankings(teacher, "C2602", "E_T1", rankingExport)
               .success &&
               contains(readText(rankingExport), "排名"),
           "教师可导出班级排名表");
     std::string statisticsExport;
-    check(exports.exportClassStatistics(teacher, "C2602", "E_MID",
+    check(exports.exportClassStatistics(teacher, "C2602", "E_T1",
                                         statisticsExport)
               .success &&
               contains(readText(statisticsExport), "及格率"),
@@ -469,16 +474,16 @@ int main()
                   auditRows.size() == 1,
               "操作日志完整记录 ExportService 导出行为");
 
-        // 5. AcademicPolicy 策略可配置化验证（基于期末考试）
+        // 5. AcademicPolicy 策略可配置化验证（基于第二学期考试）
         AcademicPolicy strictPolicy;
         strictPolicy.firstScholarshipGpa = 4.1;
         strictPolicy.yellowGpaThreshold = 3.8;
         AcademicService strictAcademics(repo, rankings, strictPolicy);
         AssessmentBoard strictBoard;
         check(strictAcademics
-                  .assessClass(teacher, "C2601", "E_FINAL", strictBoard)
+                  .assessClass(teacher, "C2601", "E_T2", strictBoard)
                   .success,
-              "自定义 AcademicPolicy 期末评定执行成功");
+              "自定义 AcademicPolicy 第二学期评定执行成功");
         const AssessmentRow *strictTop = 0;
         const AssessmentRow *strictSecond = 0;
         for (size_t i = 0; i < strictBoard.rows.size(); ++i)
@@ -496,9 +501,9 @@ int main()
     }
 
     SubjectStatistics stats;
-    Result result = statistics.compute(teacher, "C2602", "E_MID", "S_MATH",
+    Result result = statistics.compute(teacher, "C2602", "E_T1", "S_MATH",
                                        stats);
-    check(result.success, "软件2602 期中数学统计成功");
+    check(result.success, "软件2602 第一学期数学统计成功");
     check(stats.classStudentCount == 4, "统计：班级人数 4");
     check(stats.participantCount == 3, "统计：实考人数 3（未录入不计入分母）");
     checkNear(stats.average, 73.0, 1e-9, "统计：平均分 73");
@@ -515,7 +520,7 @@ int main()
           "统计：五档分布 0-59=1、80-89=2");
 
     RankingResult ranking;
-    result = rankings.build(teacher, "C2602", "E_MID", RankMetric::Subject,
+    result = rankings.build(teacher, "C2602", "E_T1", RankMetric::Subject,
                             "S_MATH", SortOrder::Descending, ranking);
     check(result.success, "单科排名生成成功");
     check(ranking.rows.size() == 3, "单科排名 3 人");
@@ -526,7 +531,7 @@ int main()
               contains(ranking.excluded[0], "学生壬"),
           "单科排名排除未录入学生学生壬");
 
-    result = rankings.build(teacher, "C2602", "E_MID", RankMetric::Subject,
+    result = rankings.build(teacher, "C2602", "E_T1", RankMetric::Subject,
                             "S_MATH", SortOrder::Ascending, ranking);
     check(result.success && ranking.rows.size() == 3,
           "升序排名生成成功");
@@ -534,7 +539,7 @@ int main()
           "升序：59 分排在前面但名次仍为 3");
     check(ranking.rows[2].rank == 1, "升序：80 分排在后面但名次仍为 1");
 
-    result = rankings.build(teacher, "C2601", "E_FINAL", RankMetric::Total, "",
+    result = rankings.build(teacher, "C2601", "E_T2", RankMetric::Total, "",
                             SortOrder::Descending, ranking);
     check(result.success, "总分排名生成成功");
     check(ranking.rows.size() == 4, "总分排名排除缺考学生（4 人）");
@@ -547,7 +552,7 @@ int main()
     {
         for (SortOrder order : {SortOrder::Descending, SortOrder::Ascending})
         {
-            result = rankings.build(teacher, "C2601", "E_MID", metric,
+            result = rankings.build(teacher, "C2601", "E_T1", metric,
                                     "S_MATH", order, ranking);
             bool ordered = result.success && ranking.rows.size() == 5;
             for (size_t i = 1; i < ranking.rows.size(); ++i)
@@ -562,7 +567,7 @@ int main()
     }
 
     StudentExamReport report;
-    result = grades.queryForStudent(student, "20260013", "E_MID", report);
+    result = grades.queryForStudent(student, "20260013", "E_T1", report);
     check(result.success, "学生查询本人成绩成功");
     check(report.normalCount == 3 && report.absentCount == 0 &&
               report.missingCount == 0,
@@ -572,11 +577,11 @@ int main()
               "学生查询：平均分 59.33");
     check(report.complete, "学生查询：记录完整");
 
-    result = grades.queryForStudent(student, "20260011", "E_MID", report);
+    result = grades.queryForStudent(student, "20260011", "E_T1", report);
     check(!result.success && contains(result.message, "越权"),
           "学生查询他人成绩被拦截");
 
-    result = grades.queryForStudent(missingStudent, "20260014", "E_MID", report);
+    result = grades.queryForStudent(missingStudent, "20260014", "E_T1", report);
     check(result.success && report.missingCount == 1,
           "学生壬查询：数学未录入被标记");
     check(report.subjects.size() == 3 && !report.subjects[0].hasRecord,
@@ -584,47 +589,47 @@ int main()
     check(report.total == 180 && report.normalCount == 2,
           "学生壬查询：总分只统计已录入的 180");
 
-    result = grades.setScore(teacher2, "C2602", "E_MID", "20260013", "S_MATH",
+    result = grades.setScore(teacher2, "C2602", "E_T1", "20260013", "S_MATH",
                              60);
     check(!result.success && contains(result.message, "越权"),
           "非任教班级教师改分被拦截");
-    check(repo.findScore("20260013", "E_MID", "S_MATH")->getScore() == 59,
+    check(repo.findScore("20260013", "E_T1", "S_MATH")->getScore() == 59,
           "越权失败后原成绩仍为 59");
 
-    result = grades.setScore(teacher, "C2602", "E_MID", "20260001", "S_MATH",
+    result = grades.setScore(teacher, "C2602", "E_T1", "20260001", "S_MATH",
                              60);
     check(!result.success && contains(result.message, "归属"),
           "跨班学生记录归属校验生效");
 
-    result = grades.setScore(teacher, "C2602", "E_MID", "20260013", "S_MATH",
+    result = grades.setScore(teacher, "C2602", "E_T1", "20260013", "S_MATH",
                              101);
     check(!result.success, "成绩 101 被拒绝");
-    result = grades.setScore(teacher, "C2602", "E_MID", "20260013", "S_MATH",
+    result = grades.setScore(teacher, "C2602", "E_T1", "20260013", "S_MATH",
                              -1);
     check(!result.success, "成绩 -1 被拒绝");
-    check(repo.findScore("20260013", "E_MID", "S_MATH")->getScore() == 59,
+    check(repo.findScore("20260013", "E_T1", "S_MATH")->getScore() == 59,
           "非法输入后原成绩仍为 59");
 
     // ---------- 3. 缺考标记与取消 ----------
-    result = grades.setAbsent(teacher, "C2602", "E_MID", "20260014", "S_MATH",
+    result = grades.setAbsent(teacher, "C2602", "E_T1", "20260014", "S_MATH",
                               true);
     check(result.success, "未录入记录可标记缺考");
-    result = statistics.compute(teacher, "C2602", "E_MID", "S_MATH", stats);
+    result = statistics.compute(teacher, "C2602", "E_T1", "S_MATH", stats);
     check(result.success && stats.absentCount == 1 && stats.missingCount == 0,
           "标记缺考后：缺考 1、未录入 0");
     check(stats.participantCount == 3 && stats.classStudentCount == 4,
           "缺考仍不计入统计分母");
 
-    result = grades.setAbsent(teacher, "C2602", "E_MID", "20260014", "S_MATH",
+    result = grades.setAbsent(teacher, "C2602", "E_T1", "20260014", "S_MATH",
                               false);
     check(result.success, "取消缺考成功");
-    result = statistics.compute(teacher, "C2602", "E_MID", "S_MATH", stats);
+    result = statistics.compute(teacher, "C2602", "E_T1", "S_MATH", stats);
     check(result.success && stats.absentCount == 0 && stats.missingCount == 1,
           "取消缺考后回到未录入");
 
     // ---------- 4. 初始 HTML 报表 ----------
     std::string reportPath;
-    result = reports.generateDistribution(teacher, "C2602", "E_MID", "S_MATH",
+    result = reports.generateDistribution(teacher, "C2602", "E_T1", "S_MATH",
                                           reportPath);
     check(result.success, "初始分布报表生成成功");
     std::string html = readText(reportPath);
@@ -632,8 +637,8 @@ int main()
               contains(html, "分数段柱状图"),
           "报表包含内嵌 SVG 饼图与柱状图");
     check(contains(html, "软件2602") && contains(html, "数学") &&
-              contains(html, "期中考试"),
-          "报表标明班级、科目、考试");
+              contains(html, "第一学期"),
+          "报表标明班级、课程、学期");
     check(contains(html, "73.00") && contains(html, "66.7%"),
           "初始报表数字与统计一致（73.00 / 66.7%）");
     check(contains(html, "0-59") && contains(html, "80-89"),
@@ -653,41 +658,41 @@ int main()
           "密码保存失败后恢复原密码");
 
     flakyStore.failNextSave();
-    result = flakyGrades.setScore(teacher, "C2602", "E_MID", "20260013",
+    result = flakyGrades.setScore(teacher, "C2602", "E_T1", "20260013",
                                   "S_MATH", 61);
     check(!result.success && contains(result.message, "保存失败"),
           "模拟保存失败被识别");
-    check(flakyRepo.findScore("20260013", "E_MID", "S_MATH")->getScore() == 59,
+    check(flakyRepo.findScore("20260013", "E_T1", "S_MATH")->getScore() == 59,
           "保存失败后内存保留原成绩 59");
 
     TextDataStore diskStore(dataDir);
     Repository diskRepo(diskStore);
     check(diskRepo.load(error), "回滚后磁盘数据可加载");
-    check(diskRepo.findScore("20260013", "E_MID", "S_MATH")->getScore() == 59,
+    check(diskRepo.findScore("20260013", "E_T1", "S_MATH")->getScore() == 59,
           "保存失败后磁盘保留原成绩 59");
 
     flakyStore.failNextSave();
-    result = flakyGrades.setScore(teacher, "C2602", "E_MID", "20260014",
+    result = flakyGrades.setScore(teacher, "C2602", "E_T1", "20260014",
                                   "S_MATH", 70);
     check(!result.success, "新增记录保存失败被识别");
-    check(flakyRepo.findScore("20260014", "E_MID", "S_MATH") == 0,
+    check(flakyRepo.findScore("20260014", "E_T1", "S_MATH") == 0,
           "新增记录保存失败后不残留");
 
     // ---------- 6. 正式修正 59 → 60 ----------
-    result = grades.setScore(teacher, "C2602", "E_MID", "20260013", "S_MATH",
+    result = grades.setScore(teacher, "C2602", "E_T1", "20260013", "S_MATH",
                              60);
     check(result.success, "教师将学生辛数学修正为 60");
-    check(repo.findScore("20260013", "E_MID", "S_MATH")->getScore() == 60,
+    check(repo.findScore("20260013", "E_T1", "S_MATH")->getScore() == 60,
           "内存记录已更新为 60");
 
-    result = grades.queryForStudent(student, "20260013", "E_MID", report);
+    result = grades.queryForStudent(student, "20260013", "E_T1", report);
     check(result.success && report.total == 179,
           "学生再次查询看到新总分 179");
     checkNear(report.average, 179.0 / 3.0, 1e-9,
               "学生再次查询看到新平均分 59.67");
     check(report.subjects[0].score == 60, "学生查询数学显示 60");
 
-    result = statistics.compute(teacher, "C2602", "E_MID", "S_MATH", stats);
+    result = statistics.compute(teacher, "C2602", "E_T1", "S_MATH", stats);
     check(result.success, "修正后重新统计成功");
     checkNear(stats.average, 220.0 / 3.0, 1e-9,
               "修正后平均分 73.33");
@@ -698,14 +703,14 @@ int main()
               stats.distribution[3] == 2,
           "修正后分布：0-59=0、60-69=1、80-89=2");
 
-    result = rankings.build(teacher, "C2602", "E_MID", RankMetric::Subject,
+    result = rankings.build(teacher, "C2602", "E_T1", RankMetric::Subject,
                             "S_MATH", SortOrder::Descending, ranking);
     check(result.success && ranking.rows.size() == 3 &&
               ranking.rows[2].rank == 3,
           "修正后排名仍为 1、1、3");
 
     std::string reportPath2;
-    result = reports.generateDistribution(teacher, "C2602", "E_MID", "S_MATH",
+    result = reports.generateDistribution(teacher, "C2602", "E_T1", "S_MATH",
                                           reportPath2);
     check(result.success, "修正后新报表生成成功");
     check(reportPath2 != reportPath, "修正后报表使用新的文件名");
@@ -716,26 +721,26 @@ int main()
           "新报表格子包含 60-69 与 80-89");
 
     // ---------- 7. 0 分与 100 分边界 ----------
-    result = grades.setScore(teacher, "C2602", "E_MID", "20260013", "S_MATH",
+    result = grades.setScore(teacher, "C2602", "E_T1", "20260013", "S_MATH",
                              0);
     check(result.success, "0 分可正常录入");
-    result = statistics.compute(teacher, "C2602", "E_MID", "S_MATH", stats);
+    result = statistics.compute(teacher, "C2602", "E_T1", "S_MATH", stats);
     check(stats.participantCount == 3, "0 分计入实考人数");
     checkNear(stats.average, 160.0 / 3.0, 1e-9,
               "0 分计入平均分（53.33）");
     check(stats.failCount == 1, "0 分计入不及格人数");
     check(stats.distribution[0] == 1, "0 分落在 0-59 档");
 
-    result = grades.setScore(teacher, "C2602", "E_MID", "20260013", "S_MATH",
+    result = grades.setScore(teacher, "C2602", "E_T1", "20260013", "S_MATH",
                              100);
     check(result.success, "100 分可正常录入");
-    result = statistics.compute(teacher, "C2602", "E_MID", "S_MATH", stats);
+    result = statistics.compute(teacher, "C2602", "E_T1", "S_MATH", stats);
     check(stats.highest == 100, "100 分成为最高分");
     checkNear(stats.average, 260.0 / 3.0, 1e-9,
               "100 分计入平均分（86.67）");
     check(stats.distribution[4] == 1, "100 分落在 90-100 档");
 
-    result = grades.setScore(teacher, "C2602", "E_MID", "20260013", "S_MATH",
+    result = grades.setScore(teacher, "C2602", "E_T1", "20260013", "S_MATH",
                              60);
     check(result.success, "恢复为 60 分");
 
@@ -746,11 +751,11 @@ int main()
     check(studentTrend.points.size() == 2, "个人趋势包含两次考试");
     check(studentTrend.points[0].score == 60 &&
               studentTrend.points[1].score == 66,
-          "个人趋势：期中 60、期末 66");
+          "个人趋势：第一学期 60、第二学期 66");
     checkNear(studentTrend.points[0].classAverage, 220.0 / 3.0, 1e-9,
-              "个人趋势：期中班级平均 73.33");
+              "个人趋势：第一学期班级平均 73.33");
     checkNear(studentTrend.points[1].classAverage, 81.0, 1e-9,
-              "个人趋势：期末班级平均 81");
+              "个人趋势：第二学期班级平均 81");
 
     result = trends.studentTrend(otherStudent, "20260013", "S_MATH",
                                  studentTrend);
@@ -762,13 +767,13 @@ int main()
     check(result.success && classTrend.points.size() == 2,
           "班级趋势包含两次考试");
     checkNear(classTrend.points[0].classAverage, 220.0 / 3.0, 1e-9,
-              "班级趋势：期中 73.33");
+              "班级趋势：第一学期 73.33");
     checkNear(classTrend.points[1].classAverage, 81.0, 1e-9,
-              "班级趋势：期末 81");
+              "班级趋势：第二学期 81");
 
     ProgressBoard progress;
-    result = trends.progressBoard(teacher, "C2602", "S_MATH", "E_MID",
-                                  "E_FINAL", progress);
+    result = trends.progressBoard(teacher, "C2602", "S_MATH", "E_T1",
+                                  "E_T2", progress);
     check(result.success, "进步榜生成成功");
     check(progress.rows.size() == 3, "进步榜 3 人（学生壬前一次未录入）");
     check(progress.rows[0].studentId == "20260013" &&
@@ -780,8 +785,8 @@ int main()
               contains(progress.excluded[0], "学生壬"),
           "进步榜排除前一次未录入的学生壬");
 
-    result = trends.progressBoard(teacher, "C2602", "S_MATH", "E_FINAL",
-                                  "E_MID", progress);
+    result = trends.progressBoard(teacher, "C2602", "S_MATH", "E_T2",
+                                  "E_T1", progress);
     check(!result.success && contains(result.message, "较早"),
           "进步榜拒绝倒置的考试顺序");
 
@@ -794,8 +799,8 @@ int main()
           "趋势报表包含折线与进步榜");
     check(contains(trendHtml, "学生辛") && contains(trendHtml, "+6"),
           "趋势报表包含学生辛与 +6");
-    check(contains(trendHtml, "期中") && contains(trendHtml, "期末"),
-          "趋势报表标明两次考试");
+    check(contains(trendHtml, "第一学期") && contains(trendHtml, "第二学期"),
+          "趋势报表标明两个学期");
 
     // ---------- 9. 空数据、跨班报表、缺失文件与日期校验 ----------
     const std::string emptyDir = root + "/empty";
@@ -840,6 +845,9 @@ int main()
     TextDataStore legacyStore(legacyDir);
     Repository legacyRepo(legacyStore);
     check(legacyRepo.load(error), "旧格式数据加载成功（含 BOM）");
+    check(legacyRepo.findSubject("M") != 0 &&
+              legacyRepo.findSubject("M")->getCredit() == 1.0,
+          "旧格式 4 列课程按默认学分 1.0 读取");
     const ScoreRecord *legacyScore = legacyRepo.findScore("S1", "E1", "M");
     check(legacyScore != 0 && legacyScore->isNormal() &&
               legacyScore->getScore() == 88,
@@ -861,7 +869,7 @@ int main()
     TextDataStore restartStore(dataDir);
     Repository restartRepo(restartStore);
     check(restartRepo.load(error), "重启场景加载成功");
-    check(restartRepo.findScore("20260013", "E_MID", "S_MATH")->getScore() ==
+    check(restartRepo.findScore("20260013", "E_T1", "S_MATH")->getScore() ==
               60,
           "重启后仍读到修正后的 60 分");
     {
@@ -1026,7 +1034,7 @@ int main()
     check(!contains(logText, "123456"), "日志不记录明文密码");
 
     GradeService logGrades(logRepo, &logs);
-    check(logGrades.setScore(logTeacher, "C2602", "E_MID", "20260013", "S_MATH",
+    check(logGrades.setScore(logTeacher, "C2602", "E_T1", "20260013", "S_MATH",
                              61)
               .success,
           "带日志的教师改分成功");
@@ -1158,7 +1166,7 @@ int main()
                                   std::vector<std::string>(1, "S_NONE")))
                .success,
           "考试包含不存在的科目时被拒绝");
-    check(!dataAdmin.removeExam(dataAdminUser, "E_MID").success,
+    check(!dataAdmin.removeExam(dataAdminUser, "E_T1").success,
           "仍有成绩的考试不能删除");
     check(dataAdmin.removeExam(dataAdminUser, "E_QUIZ").success,
           "无成绩的考试可以删除");
@@ -1181,7 +1189,7 @@ int main()
     CompareService compare(dataAdminRepo, dataAdminStats);
     std::vector<ClassCompareRow> compareRows;
     Result compareResult = compare.compareClasses(
-        dataAdminUser, "E_MID", "S_MATH", std::vector<std::string>(),
+        dataAdminUser, "E_T1", "S_MATH", std::vector<std::string>(),
         compareRows);
     check(compareResult.success && compareRows.size() == 2,
           "管理员可以横向对比全部班级");
@@ -1189,7 +1197,7 @@ int main()
           "对比结果按平均分降序（软件2601 在前）");
 
     SubjectStatistics singleStats;
-    check(dataAdminStats.compute(dataAdminUser, "C2601", "E_MID", "S_MATH",
+    check(dataAdminStats.compute(dataAdminUser, "C2601", "E_T1", "S_MATH",
                                  singleStats)
               .success,
           "单班统计可用于核对对比口径");
@@ -1198,21 +1206,21 @@ int main()
     checkNear(compareRows[0].excellentRate, 0.2, 1e-9,
               "优秀率由 90-100 档派生（软件2601 数学 1/5）");
 
-    compareResult = compare.compareClasses(teacher, "E_MID", "S_MATH",
+    compareResult = compare.compareClasses(teacher, "E_T1", "S_MATH",
                                            std::vector<std::string>(1, "C2602"),
                                            compareRows);
     check(compareResult.success && compareRows.size() == 1,
           "教师可以对比自己任教的班级");
-    compareResult = compare.compareClasses(teacher2, "E_MID", "S_MATH",
+    compareResult = compare.compareClasses(teacher2, "E_T1", "S_MATH",
                                            std::vector<std::string>(1, "C2602"),
                                            compareRows);
     check(!compareResult.success && contains(compareResult.message, "越权"),
           "教师不能对比未任教的班级");
-    compareResult = compare.compareClasses(student, "E_MID", "S_MATH",
+    compareResult = compare.compareClasses(student, "E_T1", "S_MATH",
                                            std::vector<std::string>(),
                                            compareRows);
     check(!compareResult.success, "学生不能做班级横向对比");
-    compareResult = compare.compareClasses(dataAdminUser, "E_MID", "S_NONE",
+    compareResult = compare.compareClasses(dataAdminUser, "E_T1", "S_NONE",
                                            std::vector<std::string>(),
                                            compareRows);
     check(!compareResult.success, "不存在的科目被拒绝");
@@ -1255,8 +1263,8 @@ int main()
         const std::string importFile = batchDir + "/import-ok.txt";
         fileio::writeFile(importFile,
                           "学号\t考试编号\t科目编号\t分数\n"
-                          "20260013\tE_MID\tS_MATH\t70\n"
-                          "20260014\tE_MID\tS_MATH\t缺考\n",
+                          "20260013\tE_T1\tS_MATH\t70\n"
+                          "20260014\tE_T1\tS_MATH\t缺考\n",
                           error);
         int imported = 0;
         std::string report;
@@ -1264,18 +1272,18 @@ int main()
             importer.importScores(batchAdmin, importFile, "", imported, report);
         check(importResult.success && imported == 2,
               "批量导入 2 行成功并跳过表头");
-        check(batchRepo.findScore("20260013", "E_MID", "S_MATH") != 0 &&
-                  batchRepo.findScore("20260013", "E_MID", "S_MATH")->getScore() == 70,
+        check(batchRepo.findScore("20260013", "E_T1", "S_MATH") != 0 &&
+                  batchRepo.findScore("20260013", "E_T1", "S_MATH")->getScore() == 70,
               "批量导入后成绩已写入");
-        check(batchRepo.findScore("20260014", "E_MID", "S_MATH") != 0 &&
-                  !batchRepo.findScore("20260014", "E_MID", "S_MATH")->isNormal(),
+        check(batchRepo.findScore("20260014", "E_T1", "S_MATH") != 0 &&
+                  !batchRepo.findScore("20260014", "E_T1", "S_MATH")->isNormal(),
               "分数列写缺考时按缺考导入");
 
         // 非法行整批拒绝，原数据不动
         const std::string badFile = batchDir + "/import-bad.txt";
         fileio::writeFile(badFile,
-                          "20260013\tE_MID\tS_MATH\t80\n"
-                          "20260014\tE_MID\tS_MATH\t101\n",
+                          "20260013\tE_T1\tS_MATH\t80\n"
+                          "20260014\tE_T1\tS_MATH\t101\n",
                           error);
         int badCount = 0;
         std::string badReport;
@@ -1283,13 +1291,13 @@ int main()
             importer.importScores(batchAdmin, badFile, "", badCount, badReport);
         check(!badResult.success && contains(badResult.message, "第 2 行"),
               "越界分数定位到出错行并整批拒绝");
-        check(batchRepo.findScore("20260013", "E_MID", "S_MATH")->getScore() == 70,
+        check(batchRepo.findScore("20260013", "E_T1", "S_MATH")->getScore() == 70,
               "导入失败时原成绩保持不变");
 
         // 教师只能导入任教班级
         SessionUser batchTeacher2("t002", Role::Teacher, "t002", "李老师");
         const std::string otherFile = batchDir + "/import-other.txt";
-        fileio::writeFile(otherFile, "20260013\tE_MID\tS_ENG\t88\n", error);
+        fileio::writeFile(otherFile, "20260013\tE_T1\tS_ENG\t88\n", error);
         int otherCount = 0;
         Result otherResult =
             importer.importScores(batchTeacher2, otherFile, "", otherCount, badReport);
@@ -1301,16 +1309,16 @@ int main()
         fileio::writeFile(threeFile, "20260013\tS_ENG\t88\n", error);
         int threeCount = 0;
         Result threeResult =
-            importer.importScores(batchAdmin, threeFile, "E_MID", threeCount, report);
+            importer.importScores(batchAdmin, threeFile, "E_T1", threeCount, report);
         check(threeResult.success && threeCount == 1 &&
-                  batchRepo.findScore("20260013", "E_MID", "S_ENG")->getScore() == 88,
+                  batchRepo.findScore("20260013", "E_T1", "S_ENG")->getScore() == 88,
               "3 列文件按默认考试导入");
 
         // 文件内重复行拒绝
         const std::string dupFile = batchDir + "/import-dup.txt";
         fileio::writeFile(dupFile,
-                          "20260013\tE_MID\tS_MATH\t81\n"
-                          "20260013\tE_MID\tS_MATH\t82\n",
+                          "20260013\tE_T1\tS_MATH\t81\n"
+                          "20260013\tE_T1\tS_MATH\t82\n",
                           error);
         Result dupResult =
             importer.importScores(batchAdmin, dupFile, "", badCount, badReport);
@@ -1325,19 +1333,19 @@ int main()
         ImportService flakyImporter(importFlakyRepo, flakyGrades);
         const std::string rollbackFile = batchDir + "/import-rollback.txt";
         fileio::writeFile(rollbackFile,
-                          "20260013\tE_MID\tS_CS\t91\n"
-                          "20260014\tE_MID\tS_CS\t92\n",
+                          "20260013\tE_T1\tS_CS\t91\n"
+                          "20260014\tE_T1\tS_CS\t92\n",
                           error);
         int rbCount = 0;
         // 第一行 setScore 只做内存修改，第二行触发保存失败前先快照；这里验证失败后
         // 内存回到导入前状态。
-        const ScoreRecord *beforeRecord = importFlakyRepo.findScore("20260013", "E_MID", "S_CS");
+        const ScoreRecord *beforeRecord = importFlakyRepo.findScore("20260013", "E_T1", "S_CS");
         const int beforeScore = beforeRecord != 0 ? beforeRecord->getScore() : -1;
         const size_t beforeCount = importFlakyRepo.data().scores.size();
         importFlaky.failNextSave();
         Result rbResult =
             flakyImporter.importScores(batchAdmin, rollbackFile, "", rbCount, badReport);
-        const ScoreRecord *afterRecord = importFlakyRepo.findScore("20260013", "E_MID", "S_CS");
+        const ScoreRecord *afterRecord = importFlakyRepo.findScore("20260013", "E_T1", "S_CS");
         check(!rbResult.success &&
                   (afterRecord != 0 ? afterRecord->getScore() : -1) == beforeScore &&
                   importFlakyRepo.data().scores.size() == beforeCount,
@@ -1351,7 +1359,7 @@ int main()
                                        batchTrends, batchLogs, batchExportDir);
         std::vector<std::string> exportPaths;
         Result exportResult =
-            batchExport.exportAll(batchAdmin, "E_MID", exportPaths);
+            batchExport.exportAll(batchAdmin, "E_T1", exportPaths);
         check(exportResult.success && exportPaths.size() == 9,
               "管理员批量导出五类共 9 个文件（2 班 × 4 类 + 日志）");
         bool allExist = true;
@@ -1373,10 +1381,10 @@ int main()
         SessionUser batchTeacher1("t001", Role::Teacher, "t001", "王老师");
         exportPaths.clear();
         Result teacherExport =
-            batchExport.exportAll(batchTeacher1, "E_MID", exportPaths);
+            batchExport.exportAll(batchTeacher1, "E_T1", exportPaths);
         check(teacherExport.success && exportPaths.size() == 9,
               "教师批量导出覆盖任教的两个班级");
-        check(!batchExport.exportAll(batchStudent, "E_MID", exportPaths).success,
+        check(!batchExport.exportAll(batchStudent, "E_T1", exportPaths).success,
               "学生不能批量导出");
 
         // 多条件组合筛选
@@ -1391,7 +1399,7 @@ int main()
 
         ScreenFilter filter;
         filter.classIds.push_back("C2602");
-        filter.examId = "E_MID";
+        filter.examId = "E_T1";
         filter.subjectIds.push_back("S_MATH");
         filter.status = "normal";
         std::vector<ScreenRow> screenRows;
@@ -1434,7 +1442,7 @@ int main()
 
         // 多列排序：班级升序 → 分数降序
         ScreenFilter allFilter;
-        allFilter.examId = "E_MID";
+        allFilter.examId = "E_T1";
         allFilter.subjectIds.push_back("S_MATH");
         allFilter.status = "normal";
         std::vector<ScreenSortKey> keys;
@@ -1500,7 +1508,7 @@ int main()
 
         // 1. ScreenService 缺考筛选 Bug 2 修复与筛选导出日志埋点
         ScreenFilter absentFilter;
-        absentFilter.examId = "E_FINAL";
+        absentFilter.examId = "E_T2";
         absentFilter.subjectIds.push_back("S_ENG");
         absentFilter.status = "absent";
         std::vector<ScreenRow> absentRows;
@@ -1508,7 +1516,7 @@ int main()
             auditAdmin, absentFilter, std::vector<ScreenSortKey>(), absentRows);
         check(absentRes.success && absentRows.size() == 1 &&
                   absentRows[0].studentId == "20260004",
-              "ScreenService status=absent 准确命中期末英语缺考学生丁");
+              "ScreenService status=absent 准确命中第二学期英语缺考学生丁");
 
         const std::string screenLogExport = auditExportDir + "/audit-screen.txt";
         check(auditScreen.exportRows(auditTeacher, absentRows, screenLogExport)
@@ -1517,13 +1525,13 @@ int main()
 
         // 2. CompareService passRate 百分数单位校验（应为 0-100 而非 0-1）
         std::vector<ClassCompareRow> cmpRows;
-        check(auditCompare.compareClasses(auditAdmin, "E_MID", "S_MATH",
+        check(auditCompare.compareClasses(auditAdmin, "E_T1", "S_MATH",
                                           std::vector<std::string>(), cmpRows)
                       .success &&
                   cmpRows.size() == 2,
               "多班级对比返回 2 个班级");
         checkNear(cmpRows[0].passRate, 80.0, 1e-9,
-                  "软件2601 期中数学及格率口径为 80.0（百分比数值）");
+                  "软件2601 第一学期数学及格率口径为 80.0（百分比数值）");
 
         // 3. DataAdminService 学生改名同步账号 + 教师增删改 + 成绩删除与清空
         check(auditDataAdmin
@@ -1559,20 +1567,20 @@ int main()
               "管理员新增待清理学生成功");
         GradeService auditGrades(auditRepo, &auditLogs);
         check(auditGrades
-                  .setScore(auditAdmin, "C2601", "E_MID", "20269999", "S_MATH",
+                  .setScore(auditAdmin, "C2601", "E_T1", "20269999", "S_MATH",
                             77)
                   .success &&
                   auditGrades
-                      .setScore(auditAdmin, "C2601", "E_MID", "20269999",
+                      .setScore(auditAdmin, "C2601", "E_T1", "20269999",
                                 "S_ENG", 88)
                       .success,
               "管理员为待清理学生录入两科成绩成功");
         check(!auditDataAdmin.removeStudent(auditAdmin, "20269999").success,
               "仍有成绩的学生无法直接删除");
         check(auditDataAdmin
-                  .removeScore(auditAdmin, "20269999", "E_MID", "S_MATH")
+                  .removeScore(auditAdmin, "20269999", "E_T1", "S_MATH")
                   .success &&
-                  auditRepo.findScore("20269999", "E_MID", "S_MATH") == 0,
+                  auditRepo.findScore("20269999", "E_T1", "S_MATH") == 0,
               "管理员可以删除单条成绩记录");
         int clearedCount = 0;
         check(auditDataAdmin
@@ -1638,16 +1646,16 @@ int main()
 
         // 篡改一个成绩后再从备份恢复
         check(auditGrades
-                  .setScore(auditAdmin, "C2602", "E_MID", "20260013", "S_MATH",
+                  .setScore(auditAdmin, "C2602", "E_T1", "20260013", "S_MATH",
                             99)
                   .success &&
-                  auditRepo.findScore("20260013", "E_MID", "S_MATH")->getScore() ==
+                  auditRepo.findScore("20260013", "E_T1", "S_MATH")->getScore() ==
                       99,
               "恢复前成绩已修改为 99");
         check(!auditBackups.restoreBackup(auditStudent, backupPath).success,
               "非管理员不能恢复系统数据");
         check(auditBackups.restoreBackup(auditAdmin, backupPath).success &&
-                  auditRepo.findScore("20260013", "E_MID", "S_MATH")->getScore() ==
+                  auditRepo.findScore("20260013", "E_T1", "S_MATH")->getScore() ==
                       59,
               "从备份恢复后内存与磁盘数据均还原至备份时状态");
 
@@ -1708,9 +1716,9 @@ int main()
         check(result.success && report.subjectName == "高等数学" &&
                   report.exams.size() == 2 && report.normalCount == 2 &&
                   report.exams[0].score == 59 && report.exams[1].score == 66 &&
-                  report.exams[0].examId == "E_MID" &&
-                  report.exams[1].examId == "E_FINAL",
-              "学生按课程查到该课程各次考核成绩（期中 59、期末 66）");
+                  report.exams[0].examId == "E_T1" &&
+                  report.exams[1].examId == "E_T2",
+              "学生按课程查到该课程各次考核成绩（第一学期 59、第二学期 66）");
         checkNear(report.average, 62.5, 1e-9, "课程报告平均分 62.5");
 
         result = courseGrades.queryCourseForStudent(
@@ -1726,7 +1734,7 @@ int main()
         check(result.success && report.exams.size() == 2 &&
                   !report.exams[0].hasRecord && report.exams[1].hasRecord &&
                   report.normalCount == 1 && report.missingCount == 1,
-              "课程报告区分未录入与正常考核（学生壬期中未录入）");
+              "课程报告区分未录入与正常考核（学生壬第一学期未录入）");
 
         result = courseGrades.queryCourseForStudent(courseStudent, "20260011",
                                                      "S_MATH", report);

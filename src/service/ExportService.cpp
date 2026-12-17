@@ -157,7 +157,7 @@ Result ExportService::exportStudentReport(const SessionUser &user,
                                : sanitizeTsvField(filterSubject->getName()))
         << "\n"
         << "# 说明\t成绩状态区分正常/缺考/未录入；缺考和未录入不计入总分。\n"
-        << "考试日期\t考试\t科目\t成绩\t状态\t及格线\n";
+        << "学期日期\t学期\t科目\t成绩\t状态\t及格线\n";
 
     std::vector<Exam> exams = trends_.sortedExams();
     for (size_t i = 0; i < exams.size(); ++i)
@@ -237,12 +237,12 @@ Result ExportService::exportClassGrades(const SessionUser &user,
     const ClassGroup *cls = repo_.findClass(classId);
     const Exam *exam = repo_.findExam(examId);
     if (exam == 0)
-        return Result::fail("考试不存在: " + examId);
+        return Result::fail("学期不存在: " + examId);
 
     std::ostringstream out;
     out << "# GradeHub 班级全科成绩单\n"
         << "# 班级\t" << sanitizeTsvField(cls->getName()) << "\n"
-        << "# 考试\t" << sanitizeTsvField(exam->getName()) << "\n"
+        << "# 学期\t" << sanitizeTsvField(exam->getName()) << "\n"
         << "学号\t姓名";
     const std::vector<std::string> &subjectIds = exam->getSubjectIds();
     for (size_t i = 0; i < subjectIds.size(); ++i)
@@ -286,12 +286,12 @@ Result ExportService::exportClassRankings(const SessionUser &user,
     const ClassGroup *cls = repo_.findClass(classId);
     const Exam *exam = repo_.findExam(examId);
     if (exam == 0)
-        return Result::fail("考试不存在: " + examId);
+        return Result::fail("学期不存在: " + examId);
 
     std::ostringstream out;
     out << "# GradeHub 班级排名表\n"
         << "# 班级\t" << sanitizeTsvField(cls->getName()) << "\n"
-        << "# 考试\t" << sanitizeTsvField(exam->getName()) << "\n";
+        << "# 学期\t" << sanitizeTsvField(exam->getName()) << "\n";
 
     std::vector<RankMetric> metrics;
     metrics.push_back(RankMetric::Total);
@@ -349,12 +349,12 @@ Result ExportService::exportClassStatistics(const SessionUser &user,
     const ClassGroup *cls = repo_.findClass(classId);
     const Exam *exam = repo_.findExam(examId);
     if (exam == 0)
-        return Result::fail("考试不存在: " + examId);
+        return Result::fail("学期不存在: " + examId);
 
     std::ostringstream out;
     out << "# GradeHub 班级统计报表\n"
         << "# 班级\t" << sanitizeTsvField(cls->getName()) << "\n"
-        << "# 考试\t" << sanitizeTsvField(exam->getName()) << "\n"
+        << "# 学期\t" << sanitizeTsvField(exam->getName()) << "\n"
         << "科目\t班级人数\t实考人数\t缺考\t未录入\t平均分\t最高分\t最低分"
            "\t及格人数\t不及格人数\t及格率\n";
 

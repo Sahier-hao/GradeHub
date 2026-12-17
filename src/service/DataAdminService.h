@@ -1,8 +1,8 @@
 // ============================================================
 //  DataAdminService.h
-//  说明：（三）3 全量数据管理。超级管理员对学生、班级、科目、考试拥有
+//  说明：（三）3 全量数据管理。超级管理员对学生、班级、科目、学期拥有
 //        最高增删改权限；所有写操作先整体快照，再校验、保存，失败回滚。
-//        主键（学号/班级编号/科目编号/考试编号）不可修改，避免成绩外键悬空。
+//        主键（学号/班级编号/科目编号/学期编号）不可修改，避免成绩外键悬空。
 // ============================================================
 
 #ifndef GRADEHUB_SERVICE_DATAADMINSERVICE_H
@@ -39,7 +39,7 @@ public:
     Result updateSubject(const SessionUser &actor, const Subject &item);
     Result removeSubject(const SessionUser &actor, const std::string &id);
 
-    // 考试
+    // 学期
     Result addExam(const SessionUser &actor, const Exam &item);
     Result updateExam(const SessionUser &actor, const Exam &item);
     Result removeExam(const SessionUser &actor, const std::string &id);

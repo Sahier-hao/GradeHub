@@ -56,7 +56,7 @@ struct StudentExamReport
           average(0.0), complete(false) {}
 };
 
-// 大学成绩系统按“课程优先”查看：一门课程下挂该课程的所有考核（期中/期末…）。
+// 大学成绩系统按“课程优先”查看：一门课程下挂该课程的所有学期（学期…）。
 struct CourseExamScoreView
 {
     std::string examId;
@@ -80,7 +80,7 @@ struct StudentCourseReport
     std::string subjectName;
     int fullMark;
     int passMark;
-    std::vector<CourseExamScoreView> exams; // 包含该课程的考核，按日期升序
+    std::vector<CourseExamScoreView> exams; // 包含该课程的学期，按日期升序
     int normalCount;
     int absentCount;
     int missingCount;
@@ -102,7 +102,7 @@ public:
                            const std::string &examId,
                            StudentExamReport &out) const;
 
-    // 课程优先查询：返回该生这门课程在各次考核（期中/期末）中的成绩。
+    // 课程优先查询：返回该生这门课程在各次学期（学期）中的成绩。
     // 权限口径与 queryForStudent 一致。
     Result queryCourseForStudent(const SessionUser &user,
                                  const std::string &studentId,

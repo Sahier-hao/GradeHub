@@ -79,7 +79,7 @@ std::string ReportService::buildTrendHtml(const ClassTrend &classTrend,
 
     html << "<div class=\"grid\">\n"
          << reporthtml::card(
-                "考试次数",
+                "学期次数",
                 reporthtml::intText(static_cast<int>(classTrend.points.size())),
                 "次")
          << reporthtml::card("班级最新平均",
@@ -92,7 +92,7 @@ std::string ReportService::buildTrendHtml(const ClassTrend &classTrend,
          << "</section>\n";
 
     html << "<section class=\"card\"><h2>趋势明细</h2>\n"
-         << "<table><thead><tr><th>考试</th><th>日期</th><th>学生成绩</th>"
+         << "<table><thead><tr><th>学期</th><th>日期</th><th>学生成绩</th>"
          << "<th>状态</th><th>班级平均</th><th>实考人数</th></tr></thead><tbody>\n";
 
     for (size_t i = 0; i < classTrend.points.size(); ++i)
@@ -137,7 +137,7 @@ std::string ReportService::buildTrendHtml(const ClassTrend &classTrend,
         html << "<section class=\"card\" style=\"margin-top:16px\"><h2>进步榜："
              << escapeHtml(progress->previousExamName) << " → "
              << escapeHtml(progress->currentExamName) << "</h2>\n"
-             << "<p class=\"meta\">同一班级、同一科目；只比较两次考试均有正常成绩的学生。"
+             << "<p class=\"meta\">同一班级、同一科目；只比较两次学期均有正常成绩的学生。"
              << "</p>\n<table><thead><tr><th>名次</th><th>学号</th><th>姓名</th>"
              << "<th>前一次</th><th>后一次</th><th>差值</th></tr></thead><tbody>\n";
         for (size_t i = 0; i < progress->rows.size(); ++i)
@@ -163,7 +163,7 @@ std::string ReportService::buildTrendHtml(const ClassTrend &classTrend,
     }
 
     html << "<div class=\"note\"><strong>口径说明：</strong>个人趋势与班级趋势均使用"
-         << "同一科目、同一及格线的正常成绩；班级平均分的分母为该次考试该科的实考人数。"
+         << "同一科目、同一及格线的正常成绩；班级平均分的分母为该次学期该科的实考人数。"
          << "进步榜差值 = 后一次成绩 - 前一次成绩，按差值降序，同分同名次。"
          << "缺考与未录入不参与平均值和进步榜，单独标记。</div>\n";
 

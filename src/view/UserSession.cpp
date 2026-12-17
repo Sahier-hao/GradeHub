@@ -1,6 +1,6 @@
 // ============================================================
 //  UserSession.cpp
-//  说明：会话公共流程与“选择班级/考试/课程/学生”的交互。
+//  说明：会话公共流程与“选择班级/学期/课程/学生”的交互。
 // ============================================================
 
 #include "UserSession.h"
@@ -159,13 +159,13 @@ bool UserSession::chooseExam(std::string &examId)
     std::vector<Exam> exams = trends_.sortedExams();
     if (exams.empty())
     {
-        std::cout << "暂无考试记录。\n";
+        std::cout << "暂无学期成绩。\n";
         return false;
     }
 
     int defaultChoice = -1;
     std::string defaultLabel;
-    std::cout << "\n可选考试：\n";
+    std::cout << "\n可选学期：\n";
     for (size_t i = 0; i < exams.size(); ++i)
     {
         std::cout << "  " << (i + 1) << ". " << exams[i].getName() << "（"
@@ -181,9 +181,9 @@ bool UserSession::chooseExam(std::string &examId)
     std::cout << "  0. 返回\n";
 
     std::string prompt = defaultChoice > 0
-                             ? ("请选择考试（回车沿用：" + defaultLabel +
+                             ? ("请选择学期（回车沿用：" + defaultLabel +
                                 "，0 返回）: ")
-                             : "请选择考试（0 返回）: ";
+                             : "请选择学期（0 返回）: ";
     int choice = 0;
     if (!readChoiceOrDefault(prompt, 0, static_cast<int>(exams.size()),
                              defaultChoice, choice))
@@ -194,65 +194,6 @@ bool UserSession::chooseExam(std::string &examId)
         return false;
     }
     examId = exams[static_cast<size_t>(choice - 1)].getId();
-    lastExamId_ = examId;
-    return true;
-}
-
-bool UserSession::chooseFinalExam(std::string &examId)
-{
-    std::vector<Exam> exams = trends_.sortedExams();
-    std::vector<Exam> finals;
-    for (size_t i = 0; i < exams.size(); ++i)
-    {
-        if (AcademicService::isFinalExam(exams[i]))
-            finals.push_back(exams[i]);
-    }
-
-    if (finals.empty())
-    {
-        std::cout << "暂无期末考试记录，绩点计算与学业预警/奖学金评定仅基于期末考试。\n";
-        return false;
-    }
-
-    if (finals.size() == 1)
-    {
-        examId = finals[0].getId();
-        std::cout << "\n评定考试：" << finals[0].getName() << "（"
-                  << finals[0].getDate() << "，仅基于期末考试）\n";
-        return true;
-    }
-
-    int defaultChoice = -1;
-    std::string defaultLabel;
-    std::cout << "\n可选期末考试（绩点与学业评定仅计期末）：\n";
-    for (size_t i = 0; i < finals.size(); ++i)
-    {
-        std::cout << "  " << (i + 1) << ". " << finals[i].getName() << "（"
-                  << finals[i].getDate() << "）";
-        if (finals[i].getId() == lastExamId_)
-        {
-            defaultChoice = static_cast<int>(i + 1);
-            defaultLabel = finals[i].getName();
-            std::cout << " [上次]";
-        }
-        std::cout << "\n";
-    }
-    std::cout << "  0. 返回\n";
-
-    std::string prompt = defaultChoice > 0
-                             ? ("请选择期末考试（回车沿用：" + defaultLabel +
-                                "，0 返回）: ")
-                             : "请选择期末考试（0 返回）: ";
-    int choice = 0;
-    if (!readChoiceOrDefault(prompt, 0, static_cast<int>(finals.size()),
-                             defaultChoice, choice))
-        return false;
-    if (choice == 0)
-    {
-        skipNextPause_ = true;
-        return false;
-    }
-    examId = finals[static_cast<size_t>(choice - 1)].getId();
     lastExamId_ = examId;
     return true;
 }
@@ -314,7 +255,7 @@ bool UserSession::chooseExamForSubject(const std::string &subjectId,
 
     if (filtered.empty())
     {
-        std::cout << "该课程没有可用考试。\n";
+        std::cout << "该课程没有可用学期。\n";
         return false;
     }
 
@@ -336,9 +277,9 @@ bool UserSession::chooseExamForSubject(const std::string &subjectId,
     std::cout << "  0. 返回\n";
 
     std::string ask = defaultChoice > 0
-                          ? ("请选择考核（回车沿用：" + defaultLabel +
+                          ? ("请选择学期（回车沿用：" + defaultLabel +
                              "，0 返回）: ")
-                          : "请选择考核（0 返回）: ";
+                          : "请选择学期（0 返回）: ";
     int choice = 0;
     if (!readChoiceOrDefault(ask, 0, static_cast<int>(filtered.size()),
                              defaultChoice, choice))
@@ -519,7 +460,7 @@ void UserSession::printAvailableFilterHints() const
     std::cout << "\n";
 
     std::vector<Exam> exams = trends_.sortedExams();
-    std::cout << "  考试：";
+    std::cout << "  学期：";
     for (size_t i = 0; i < exams.size(); ++i)
     {
         if (i > 0)

@@ -1,7 +1,7 @@
 // ============================================================
 //  GradeService.cpp
 //  说明：查询与成绩修改实现。修改流程固定为：
-//        权限 -> 班级归属 -> 考试科目 -> 区间 -> 快照 -> 修改 -> 保存
+//        权限 -> 班级归属 -> 学期科目 -> 区间 -> 快照 -> 修改 -> 保存
 //        保存失败则用快照回滚，保证“非法输入/保存失败保留原记录”。
 // ============================================================
 
@@ -40,14 +40,14 @@ Result GradeService::checkExamSubject(const std::string &examId,
 {
     exam = repo_.findExam(examId);
     if (exam == 0)
-        return Result::fail("考试不存在: " + examId);
+        return Result::fail("学期不存在: " + examId);
 
     subject = repo_.findSubject(subjectId);
     if (subject == 0)
         return Result::fail("科目不存在: " + subjectId);
 
     if (!exam->includesSubject(subjectId))
-        return Result::fail("该科目不属于所选考试");
+        return Result::fail("该科目不属于所选学期");
 
     return Result::ok();
 }
@@ -80,7 +80,7 @@ Result GradeService::queryForStudent(const SessionUser &user,
     const ClassGroup *cls = repo_.findClass(student->getClassId());
     const Exam *exam = repo_.findExam(examId);
     if (exam == 0)
-        return Result::fail("考试不存在: " + examId);
+        return Result::fail("学期不存在: " + examId);
     if (cls == 0)
         return Result::fail("学生所在班级不存在");
 
@@ -182,7 +182,7 @@ Result GradeService::queryCourseForStudent(const SessionUser &user,
     out.fullMark = subject->getFullMark();
     out.passMark = subject->getPassMark();
 
-    // 收集包含该课程的考核，并按考试日期升序（同日期按编号）排列。
+    // 收集包含该课程的学期，并按学期日期升序（同日期按编号）排列。
     std::vector<const Exam *> exams;
     for (size_t i = 0; i < repo_.data().exams.size(); ++i)
     {

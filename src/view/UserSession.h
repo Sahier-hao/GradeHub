@@ -43,7 +43,6 @@ protected:
     bool handlePasswordChange() const;
     bool chooseClass(std::string &classId);
     bool chooseExam(std::string &examId);
-    bool chooseFinalExam(std::string &examId);
     bool chooseAnySubject(std::string &subjectId);
     bool chooseExamForSubject(const std::string &subjectId,
                               const std::string &prompt,

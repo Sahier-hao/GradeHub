@@ -19,7 +19,7 @@ std::string StudentSession::roleTitle() const
 void StudentSession::printMenu() const
 {
     std::cout << "【学业查询】\n";
-    std::cout << "  1. 查看成绩（按课程看各次考核 / 按考试看各科与总分）\n";
+    std::cout << "  1. 查看成绩（按课程看各学期成绩 / 按学期看各科与总分）\n";
     std::cout << "  2. 查看个人成绩趋势\n";
     std::cout << "  3. 查看个人信息\n";
     std::cout << "  4. 查看绩点与班级排名\n";
@@ -35,8 +35,8 @@ bool StudentSession::handle(int choice)
     if (choice == 1)
     {
         std::cout << "\n查看方式：\n"
-                  << "  1. 按课程（先选课程，再看该课程各次考核）\n"
-                  << "  2. 按考试（一次查看该考试各课程、总分、平均分）\n"
+                  << "  1. 按课程（先选课程，再看该课程各学期成绩）\n"
+                  << "  2. 按学期（一次查看该学期各课程、总分、平均分）\n"
                   << "  0. 返回\n";
         int mode = 0;
         if (!readIntInRange("请选择（0 返回）: ", 0, 2, mode))
@@ -130,7 +130,7 @@ bool StudentSession::handleProfile() const
 bool StudentSession::handleAcademic()
 {
     std::string examId;
-    if (!chooseFinalExam(examId))
+    if (!chooseExam(examId))
         return true;
 
     AcademicOverview overview;

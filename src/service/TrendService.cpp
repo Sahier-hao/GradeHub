@@ -131,7 +131,7 @@ Result TrendService::studentTrend(const SessionUser &user,
     }
 
     if (out.points.empty())
-        return Result::fail("该科目没有可用的考试记录");
+        return Result::fail("该科目没有可用的学期记录");
 
     return Result::ok();
 }
@@ -175,7 +175,7 @@ Result TrendService::classTrend(const SessionUser &user,
     }
 
     if (out.points.empty())
-        return Result::fail("该科目没有可用的考试记录");
+        return Result::fail("该科目没有可用的学期记录");
 
     return Result::ok();
 }
@@ -201,14 +201,14 @@ Result TrendService::progressBoard(const SessionUser &user,
     const Exam *previous = repo_.findExam(previousExamId);
     const Exam *current = repo_.findExam(currentExamId);
     if (previous == 0 || current == 0)
-        return Result::fail("对比考试不存在");
+        return Result::fail("对比学期不存在");
     if (previousExamId == currentExamId)
-        return Result::fail("请选择两次不同的考试进行对比");
+        return Result::fail("请选择两次不同的学期进行对比");
     if (!previous->includesSubject(subjectId) ||
         !current->includesSubject(subjectId))
-        return Result::fail("所选考试不包含该科目，无法比较");
+        return Result::fail("所选学期不包含该科目，无法比较");
     if (previous->getDate() > current->getDate())
-        return Result::fail("请选择较早的考试作为对比起点");
+        return Result::fail("请选择较早的学期作为对比起点");
 
     out.classId = cls->getId();
     out.className = cls->getName();
@@ -278,7 +278,7 @@ Result TrendService::progressBoard(const SessionUser &user,
         out.rows[i].rank = currentRank;
     }
 
-    out.note = "进步榜只比较两次考试中该科均有正常成绩的学生；"
+    out.note = "进步榜只比较两个学期中该科均有正常成绩的学生；"
                "差值 = 后一次 - 前一次，按差值降序，同分同名次。";
     return Result::ok();
 }

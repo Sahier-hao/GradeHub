@@ -131,7 +131,7 @@ Result ImportService::importScores(const SessionUser &actor,
         {
             if (defaultExamId.empty())
                 return Result::fail(
-                    lineError(lineNo, "3 列文件必须指定默认考试编号"));
+                    lineError(lineNo, "3 列文件必须指定默认学期编号"));
             row.studentId = fields[0];
             row.examId = defaultExamId;
             row.subjectId = fields[1];
@@ -186,7 +186,7 @@ Result ImportService::importScores(const SessionUser &actor,
         std::string key = row.studentId + "\t" + row.examId + "\t" +
                           row.subjectId;
         if (seenKeys.find(key) != seenKeys.end())
-            return Result::fail(lineError(lineNo, "同一学生/考试/科目在文件中重复"));
+            return Result::fail(lineError(lineNo, "同一学生/学期/科目在文件中重复"));
         seenKeys.insert(key);
 
         rows.push_back(row);
@@ -203,11 +203,11 @@ Result ImportService::importScores(const SessionUser &actor,
         if (student == 0)
             return Result::fail(lineError(row.line, "学号不存在：" + row.studentId));
         if (repo_.findExam(row.examId) == 0)
-            return Result::fail(lineError(row.line, "考试不存在：" + row.examId));
+            return Result::fail(lineError(row.line, "学期不存在：" + row.examId));
         if (repo_.findSubject(row.subjectId) == 0)
             return Result::fail(lineError(row.line, "科目不存在：" + row.subjectId));
         if (!repo_.findExam(row.examId)->includesSubject(row.subjectId))
-            return Result::fail(lineError(row.line, "科目不属于该考试"));
+            return Result::fail(lineError(row.line, "科目不属于该学期"));
         if (!actor.isAdmin())
         {
             const Teacher *teacher = repo_.findTeacher(actor.linkId);

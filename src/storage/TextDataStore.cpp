@@ -307,7 +307,24 @@ bool TextDataStore::loadSubjects(RepositoryData &data, std::string &error) const
             error = oss.str();
             return false;
         }
-        data.subjects.push_back(Subject(trim(f[0]), trim(f[1]), full, pass));
+        // 旧版 4 列没有学分：按 1.0 读取，保证旧数据可直接升级。
+        double credit = 1.0;
+        if (f.size() >= 5 && !trim(f[4]).empty())
+        {
+            std::istringstream iss(trim(f[4]));
+            double value = 0.0;
+            char extra = 0;
+            if (!(iss >> value) || (iss >> extra) || value <= 0.0)
+            {
+                std::ostringstream oss;
+                oss << "subjects.txt 第 " << (i + 1) << " 行学分非法: " << f[4];
+                error = oss.str();
+                return false;
+            }
+            credit = value;
+        }
+        data.subjects.push_back(
+            Subject(trim(f[0]), trim(f[1]), full, pass, credit));
     }
     return true;
 }
@@ -416,7 +433,7 @@ bool TextDataStore::loadScores(RepositoryData &data, std::string &error) const
         {
             std::ostringstream oss;
             oss << "scores.txt 第 " << (i + 1)
-                << " 行字段不足（至少需要 学号/考试/科目/分数）";
+                << " 行字段不足（至少需要 学号/学期/科目/分数）";
             error = oss.str();
             return false;
         }
@@ -507,12 +524,13 @@ bool TextDataStore::save(const RepositoryData &data, std::string &error)
     }
 
     std::ostringstream subjects;
-    subjects << utf8Bom() << "# GradeHub subjects v1\n";
+    subjects << utf8Bom() << "# GradeHub subjects v2\n";
     for (size_t i = 0; i < data.subjects.size(); ++i)
         subjects << safeField(data.subjects[i].getId()) << '\t'
                  << safeField(data.subjects[i].getName()) << '\t'
                  << data.subjects[i].getFullMark() << '\t'
-                 << data.subjects[i].getPassMark() << '\n';
+                 << data.subjects[i].getPassMark() << '\t'
+                 << data.subjects[i].getCredit() << '\n';
 
     std::ostringstream exams;
     exams << utf8Bom() << "# GradeHub exams v1\n";
