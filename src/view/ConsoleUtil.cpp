@@ -265,7 +265,7 @@ void printStudentReport(const StudentExamReport &report)
     std::cout << "考试：" << report.examName << "    日期：" << report.examDate
               << "\n\n";
 
-    std::cout << padRight("科目", 16) << padRight("成绩", 10)
+    std::cout << padRight("课程", 16) << padRight("成绩", 10)
               << padRight("状态", 10) << "及格线\n";
     for (size_t i = 0; i < report.subjects.size(); ++i)
     {
@@ -298,7 +298,7 @@ void printStudentReport(const StudentExamReport &report)
         std::cout << "\n";
     }
 
-    std::cout << "\n已录入科目总分：" << report.total << "    平均分：";
+    std::cout << "\n已录入课程总分：" << report.total << "    平均分：";
     if (report.normalCount > 0)
         std::cout << formatFixed(report.average, 2);
     else
@@ -306,12 +306,57 @@ void printStudentReport(const StudentExamReport &report)
     std::cout << "\n";
 
     if (report.complete)
-        std::cout << "状态：该考试所有科目均已正常录入。\n";
+        std::cout << "状态：该考试所有课程均已正常录入。\n";
     else
-        std::cout << "状态：存在缺考或未录入科目，总分/平均分只统计正常成绩；"
+        std::cout << "状态：存在缺考或未录入课程，总分/平均分只统计正常成绩；"
                      "缺考 "
                   << report.absentCount << " 科，未录入 " << report.missingCount
                   << " 科。\n";
+}
+
+void printStudentCourseReport(const StudentCourseReport &report)
+{
+    printHeader("课程成绩");
+    std::cout << "课程：" << report.subjectName << "    学生：" << report.studentName
+              << "（" << report.studentId << "）    班级：" << report.className
+              << "\n";
+    std::cout << "满分：" << report.fullMark << "    及格线：" << report.passMark
+              << "\n\n";
+
+    std::cout << padRight("日期", 13) << padRight("考核", 44)
+              << padRight("成绩", 10) << padRight("状态", 10) << "是否及格\n";
+    for (size_t i = 0; i < report.exams.size(); ++i)
+    {
+        const CourseExamScoreView &e = report.exams[i];
+        std::string scoreText = "—";
+        std::string statusText = "未录入";
+        std::string passText = "—";
+        if (e.hasRecord && e.status == ScoreStatus::Absent)
+        {
+            statusText = "缺考";
+        }
+        else if (e.hasRecord)
+        {
+            scoreText = formatFixed(e.score, 0);
+            statusText = "正常";
+            passText = e.score >= report.passMark ? "及格" : "不及格";
+        }
+        std::cout << padRight(e.examDate, 13) << padRight(e.examName, 44)
+                  << padRight(scoreText, 10) << padRight(statusText, 10)
+                  << passText << "\n";
+    }
+
+    std::cout << "\n正常考核 " << report.normalCount << " 次    平均分：";
+    if (report.normalCount > 0)
+        std::cout << formatFixed(report.average, 2);
+    else
+        std::cout << "—";
+    if (report.absentCount > 0 || report.missingCount > 0)
+    {
+        std::cout << "（平均分只统计正常成绩；缺考 " << report.absentCount
+                  << " 次，未录入 " << report.missingCount << " 次）";
+    }
+    std::cout << "\n";
 }
 
 void printRanking(const RankingResult &ranking)
@@ -358,7 +403,7 @@ void printStatistics(const SubjectStatistics &stats)
 {
     printHeader("班级统计");
     std::cout << "班级：" << stats.className << "    考试：" << stats.examName
-              << "    科目：" << stats.subjectName << "\n";
+              << "    课程：" << stats.subjectName << "\n";
     std::cout << "班级人数：" << stats.classStudentCount
               << "    实考人数：" << stats.participantCount
               << "    缺考：" << stats.absentCount
@@ -398,7 +443,7 @@ void printStudentTrend(const StudentTrend &trend)
     printHeader("个人成绩趋势");
     std::cout << "学生：" << trend.studentName << "（" << trend.studentId
               << "）    班级：" << trend.className
-              << "    科目：" << trend.subjectName << "\n\n";
+              << "    课程：" << trend.subjectName << "\n\n";
 
     std::cout << padRight("考试", 38) << padRight("日期", 14)
               << padRight("成绩", 8) << padRight("状态", 10) << "班级平均\n";
@@ -422,7 +467,7 @@ void printStudentTrend(const StudentTrend &trend)
 void printClassTrend(const ClassTrend &trend)
 {
     printHeader("班级成绩趋势");
-    std::cout << "班级：" << trend.className << "    科目：" << trend.subjectName
+    std::cout << "班级：" << trend.className << "    课程：" << trend.subjectName
               << "\n\n";
 
     std::cout << padRight("考试", 38) << padRight("日期", 14)
@@ -441,7 +486,7 @@ void printClassTrend(const ClassTrend &trend)
 void printProgressBoard(const ProgressBoard &board)
 {
     printHeader("进步榜");
-    std::cout << "班级：" << board.className << "    科目：" << board.subjectName
+    std::cout << "班级：" << board.className << "    课程：" << board.subjectName
               << "\n";
     std::cout << "对比：" << board.previousExamName << " → "
               << board.currentExamName << "\n\n";
@@ -518,10 +563,10 @@ void printAcademicOverview(const AcademicOverview &overview)
     }
     else
     {
-        std::cout << "绩点：—    排名：—（存在缺考或未录入科目）\n\n";
+        std::cout << "绩点：—    排名：—（存在缺考或未录入课程）\n\n";
     }
 
-    std::cout << padRight("科目", 18) << padRight("成绩", 10)
+    std::cout << padRight("课程", 18) << padRight("成绩", 10)
               << padRight("及格线", 10) << "单科排名\n";
     for (size_t i = 0; i < overview.subjects.size(); ++i)
     {

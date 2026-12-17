@@ -43,7 +43,7 @@ void AdminSession::printMenu() const
     std::cout << "  5. 删除账号（支持批量）\n";
     std::cout << "  6. 修改本人密码\n";
     std::cout << "【数据与备份】\n";
-    std::cout << "  8. 数据管理（班级 / 学生 / 科目 / 考试 / 教师 / 成绩）\n";
+    std::cout << "  8. 数据管理（班级 / 学生 / 课程 / 考试 / 教师 / 成绩）\n";
     std::cout << " 10. 批量导入导出（成绩 TXT / 五类数据 TXT）\n";
     std::cout << " 12. 数据备份与恢复\n";
     std::cout << "【统计、筛选与审计】\n";
@@ -467,7 +467,7 @@ bool AdminSession::handleDataAdmin()
     {
         printHeader("数据管理");
         int choice = 0;
-        std::cout << "  1. 班级\n  2. 学生\n  3. 科目\n  4. 考试\n"
+        std::cout << "  1. 班级\n  2. 学生\n  3. 课程\n  4. 考试\n"
                   << "  5. 教师\n  6. 成绩（录入/修改/删除/清空）\n  0. 返回主菜单\n";
         if (!readIntInRange("请选择数据类别: ", 0, 6, choice))
             return false;
@@ -669,10 +669,10 @@ bool AdminSession::handleSubjectData()
 {
     while (true)
     {
-        printHeader("科目数据管理");
+        printHeader("课程数据管理");
         int action = 0;
-        std::cout << "  1. 新增科目\n  2. 修改科目\n  3. 删除科目\n"
-                  << "  4. 查看科目列表\n  0. 返回上级\n";
+        std::cout << "  1. 新增课程\n  2. 修改课程\n  3. 删除课程\n"
+                  << "  4. 查看课程列表\n  0. 返回上级\n";
         if (!readIntInRange("请选择操作: ", 0, 4, action))
             return false;
         if (action == 0)
@@ -694,7 +694,7 @@ bool AdminSession::handleSubjectData()
         }
 
         std::string id;
-        if (!readLine("科目编号（0 取消）: ", id))
+        if (!readLine("课程编号（0 取消）: ", id))
             return false;
         id = trimText(id);
         if (id == "0" || id.empty())
@@ -717,20 +717,20 @@ bool AdminSession::handleSubjectData()
             const Subject *current = repo_.findSubject(id);
             if (current == 0)
             {
-                std::cout << "科目不存在：" << id << "\n";
+                std::cout << "课程不存在：" << id << "\n";
                 continue;
             }
             name = current->getName();
             fullMark = current->getFullMark();
             passMark = current->getPassMark();
-            if (!readKeepText("科目名称", name, name) ||
+            if (!readKeepText("课程名称", name, name) ||
                 !readKeepInt("满分", fullMark, fullMark) ||
                 !readKeepInt("及格线", passMark, passMark))
                 return false;
         }
         else
         {
-            if (!readLine("科目名称: ", name))
+            if (!readLine("课程名称: ", name))
                 return false;
             if (!readInt("满分: ", fullMark))
                 return false;
@@ -761,7 +761,7 @@ bool AdminSession::handleExamData()
         if (action == 4)
         {
             std::cout << padRight("编号", 12) << padRight("日期", 14)
-                      << padRight("名称", 32) << "科目\n";
+                      << padRight("名称", 32) << "课程\n";
             printRule('-');
             for (size_t i = 0; i < repo_.data().exams.size(); ++i)
             {
@@ -812,7 +812,7 @@ bool AdminSession::handleExamData()
             subjectText = joined.str();
             if (!readKeepText("考试名称", name, name) ||
                 !readKeepText("考试日期 yyyy-MM-dd", date, date) ||
-                !readKeepText("科目编号列表（逗号分隔）", subjectText,
+                !readKeepText("课程编号列表（逗号分隔）", subjectText,
                               subjectText))
                 return false;
         }
@@ -822,7 +822,7 @@ bool AdminSession::handleExamData()
                 return false;
             if (!readLine("考试日期 yyyy-MM-dd: ", date))
                 return false;
-            if (!readLine("科目编号列表（逗号分隔）: ", subjectText))
+            if (!readLine("课程编号列表（逗号分隔）: ", subjectText))
                 return false;
         }
 
@@ -971,8 +971,8 @@ bool AdminSession::handleScoreData()
         }
 
         std::string classId, examId, subjectId;
-        if (!chooseClass(classId) || !chooseExam(examId) ||
-            !chooseSubject(examId, subjectId))
+        if (!chooseClass(classId) || !chooseAnySubject(subjectId) ||
+            !chooseExamForSubject(subjectId, "选择该课程的考核", examId))
             continue;
 
         while (true)
@@ -1012,9 +1012,9 @@ bool AdminSession::handleScoreData()
 bool AdminSession::handleCompare()
 {
     std::string examId, subjectId;
-    if (!chooseExam(examId))
+    if (!chooseAnySubject(subjectId))
         return true;
-    if (!chooseSubject(examId, subjectId))
+    if (!chooseExamForSubject(subjectId, "选择该课程的考核", examId))
         return true;
 
     std::vector<ClassCompareRow> rows;
@@ -1111,13 +1111,13 @@ bool AdminSession::handleScreen()
         return true;
     if (!trimText(input).empty())
         filter.classIds.push_back(trimText(input));
-    if (!readLine("考试编号（空=全部）: ", input))
-        return true;
-    filter.examId = trimText(input);
-    if (!readLine("科目编号（空=全部）: ", input))
+    if (!readLine("课程编号（空=全部）: ", input))
         return true;
     if (!trimText(input).empty())
         filter.subjectIds.push_back(trimText(input));
+    if (!readLine("考试编号（空=全部）: ", input))
+        return true;
+    filter.examId = trimText(input);
     if (!readLine("关键字（学号/姓名，空=不限）: ", input))
         return true;
     filter.keyword = trimText(input);
@@ -1138,7 +1138,7 @@ bool AdminSession::handleScreen()
         std::istringstream iss(trimText(input));
         iss >> filter.maxScore;
     }
-    if (!readLine("排序字段 1学号 2姓名 3班级 4科目 5分数 6考试，可逗号多列（空=默认）: ",
+    if (!readLine("排序字段 1学号 2姓名 3班级 4课程 5分数 6考试，可逗号多列（空=默认）: ",
                   input))
         return true;
 
@@ -1182,7 +1182,7 @@ bool AdminSession::handleScreen()
 
     std::cout << padRight("学号", 14) << padRight("姓名", 12)
               << padRight("班级", 14) << padRight("考试", 12)
-              << padRight("科目", 12) << padRight("状态", 8) << "分数\n";
+              << padRight("课程", 12) << padRight("状态", 8) << "分数\n";
     printRule('-');
     for (size_t i = 0; i < rows.size(); ++i)
     {
@@ -1199,7 +1199,7 @@ bool AdminSession::handleScreen()
     std::cout << "共 " << rows.size() << " 条。\n";
     if (keys.empty())
     {
-        std::cout << "排序：默认（班级 → 学号 → 考试 → 科目）\n";
+        std::cout << "排序：默认（班级 → 学号 → 考试 → 课程）\n";
     }
     else
     {

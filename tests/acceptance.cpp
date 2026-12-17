@@ -352,7 +352,7 @@ int main()
     std::string allPersonalExport;
     check(exports.exportStudentReport(student, "", allPersonalExport).success &&
               contains(readText(allPersonalExport), "全部成绩") &&
-              contains(readText(allPersonalExport), "程序设计基础"),
+              contains(readText(allPersonalExport), "C++程序设计"),
           "学生可导出全部成绩报表");
 
     std::string rosterExport;
@@ -1677,6 +1677,74 @@ int main()
         }
         check(hasScreenExportLog && hasBackupLog && hasRestoreLog,
               "操作日志完整记录筛选导出、数据备份与数据恢复事件");
+    }
+
+    // ---------- 16. 大学课程优先：演示课程名称与按课程查询 ----------
+    {
+        const std::string courseDir = root + "/courseview";
+        TextDataStore courseStore(courseDir);
+        Repository courseRepo(courseStore);
+        demo::seed(courseRepo.data());
+        check(courseRepo.save(error), "课程优先测试数据保存成功");
+
+        check(courseRepo.findSubject("S_MATH") != 0 &&
+                  courseRepo.findSubject("S_MATH")->getName() == "高等数学" &&
+                  courseRepo.findSubject("S_ENG") != 0 &&
+                  courseRepo.findSubject("S_ENG")->getName() == "大学英语" &&
+                  courseRepo.findSubject("S_CS") != 0 &&
+                  courseRepo.findSubject("S_CS")->getName() == "C++程序设计",
+              "演示课程采用大学课程名称（高等数学/大学英语/C++程序设计）");
+
+        GradeService courseGrades(courseRepo);
+        SessionUser courseStudent("s20260013", Role::Student, "20260013",
+                                  "学生辛");
+        SessionUser courseSelfTeacher("t001", Role::Teacher, "t001", "王老师");
+        SessionUser courseOtherTeacher("t002", Role::Teacher, "t002", "李老师");
+        SessionUser courseAdmin("admin", Role::Admin, "", "系统管理员");
+
+        StudentCourseReport report;
+        Result result = courseGrades.queryCourseForStudent(
+            courseStudent, "20260013", "S_MATH", report);
+        check(result.success && report.subjectName == "高等数学" &&
+                  report.exams.size() == 2 && report.normalCount == 2 &&
+                  report.exams[0].score == 59 && report.exams[1].score == 66 &&
+                  report.exams[0].examId == "E_MID" &&
+                  report.exams[1].examId == "E_FINAL",
+              "学生按课程查到该课程各次考核成绩（期中 59、期末 66）");
+        checkNear(report.average, 62.5, 1e-9, "课程报告平均分 62.5");
+
+        result = courseGrades.queryCourseForStudent(
+            courseStudent, "20260013", "S_CS", report);
+        check(result.success && report.subjectName == "C++程序设计" &&
+                  report.exams.size() == 2,
+              "学生按课程查询另一门课程（C++程序设计）");
+
+        SessionUser courseMissingStudent("s20260014", Role::Student, "20260014",
+                                          "学生壬");
+        result = courseGrades.queryCourseForStudent(
+            courseMissingStudent, "20260014", "S_MATH", report);
+        check(result.success && report.exams.size() == 2 &&
+                  !report.exams[0].hasRecord && report.exams[1].hasRecord &&
+                  report.normalCount == 1 && report.missingCount == 1,
+              "课程报告区分未录入与正常考核（学生壬期中未录入）");
+
+        result = courseGrades.queryCourseForStudent(courseStudent, "20260011",
+                                                     "S_MATH", report);
+        check(!result.success && contains(result.message, "越权"),
+              "学生不能按课程查看他人成绩");
+        result = courseGrades.queryCourseForStudent(courseOtherTeacher, "20260013",
+                                                     "S_MATH", report);
+        check(!result.success && contains(result.message, "越权"),
+              "教师不能按课程查看未任教班级学生成绩");
+        result = courseGrades.queryCourseForStudent(courseSelfTeacher, "20260013",
+                                                     "S_MATH", report);
+        check(result.success, "教师可以按课程查看任教班级学生成绩");
+        result = courseGrades.queryCourseForStudent(courseAdmin, "20260013",
+                                                     "S_MATH", report);
+        check(result.success, "管理员可以按课程查看任意学生成绩");
+        result = courseGrades.queryCourseForStudent(courseAdmin, "20260013",
+                                                     "S_NONE", report);
+        check(!result.success, "不存在的课程被拒绝");
     }
 
     std::cout << "\n========================================\n";

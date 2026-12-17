@@ -56,9 +56,9 @@ void seed(RepositoryData &data)
                                     std::vector<std::string>{"C2601"}));
 
     // ---------- 科目 ----------
-    data.subjects.push_back(Subject("S_MATH", "数学", 100, 60));
-    data.subjects.push_back(Subject("S_ENG", "英语", 100, 60));
-    data.subjects.push_back(Subject("S_CS", "程序设计基础", 100, 60));
+    data.subjects.push_back(Subject("S_MATH", "高等数学", 100, 60));
+    data.subjects.push_back(Subject("S_ENG", "大学英语", 100, 60));
+    data.subjects.push_back(Subject("S_CS", "C++程序设计", 100, 60));
 
     // ---------- 考试 ----------
     data.exams.push_back(Exam("E_MID", "2026-2027学年第一学期期中考试",

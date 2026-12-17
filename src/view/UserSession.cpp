@@ -1,6 +1,6 @@
 // ============================================================
 //  UserSession.cpp
-//  说明：会话公共流程与“选择班级/考试/科目/学生”的交互。
+//  说明：会话公共流程与“选择班级/考试/课程/学生”的交互。
 // ============================================================
 
 #include "UserSession.h"
@@ -257,75 +257,17 @@ bool UserSession::chooseFinalExam(std::string &examId)
     return true;
 }
 
-bool UserSession::chooseSubject(const std::string &examId,
-                                std::string &subjectId)
-{
-    const Exam *exam = repo_.findExam(examId);
-    if (exam == 0)
-    {
-        std::cout << "考试不存在。\n";
-        return false;
-    }
-
-    std::vector<const Subject *> subjects;
-    for (size_t i = 0; i < exam->getSubjectIds().size(); ++i)
-    {
-        const Subject *subject = repo_.findSubject(exam->getSubjectIds()[i]);
-        if (subject != 0)
-            subjects.push_back(subject);
-    }
-    if (subjects.empty())
-    {
-        std::cout << "该考试没有配置科目。\n";
-        return false;
-    }
-
-    int defaultChoice = -1;
-    std::string defaultLabel;
-    std::cout << "\n可选科目：\n";
-    for (size_t i = 0; i < subjects.size(); ++i)
-    {
-        std::cout << "  " << (i + 1) << ". " << subjects[i]->getName()
-                  << "（及格线 " << subjects[i]->getPassMark() << "）";
-        if (subjects[i]->getId() == lastSubjectId_)
-        {
-            defaultChoice = static_cast<int>(i + 1);
-            defaultLabel = subjects[i]->getName();
-            std::cout << " [上次]";
-        }
-        std::cout << "\n";
-    }
-    std::cout << "  0. 返回\n";
-
-    std::string prompt = defaultChoice > 0
-                             ? ("请选择科目（回车沿用：" + defaultLabel +
-                                "，0 返回）: ")
-                             : "请选择科目（0 返回）: ";
-    int choice = 0;
-    if (!readChoiceOrDefault(prompt, 0, static_cast<int>(subjects.size()),
-                             defaultChoice, choice))
-        return false;
-    if (choice == 0)
-    {
-        skipNextPause_ = true;
-        return false;
-    }
-    subjectId = subjects[static_cast<size_t>(choice - 1)]->getId();
-    lastSubjectId_ = subjectId;
-    return true;
-}
-
 bool UserSession::chooseAnySubject(std::string &subjectId)
 {
     if (repo_.data().subjects.empty())
     {
-        std::cout << "暂无科目。\n";
+        std::cout << "暂无课程。\n";
         return false;
     }
 
     int defaultChoice = -1;
     std::string defaultLabel;
-    std::cout << "\n可选科目：\n";
+    std::cout << "\n可选课程：\n";
     for (size_t i = 0; i < repo_.data().subjects.size(); ++i)
     {
         const Subject &sub = repo_.data().subjects[i];
@@ -342,9 +284,9 @@ bool UserSession::chooseAnySubject(std::string &subjectId)
     std::cout << "  0. 返回\n";
 
     std::string prompt = defaultChoice > 0
-                             ? ("请选择科目（回车沿用：" + defaultLabel +
+                             ? ("请选择课程（回车沿用：" + defaultLabel +
                                 "，0 返回）: ")
-                             : "请选择科目（0 返回）: ";
+                             : "请选择课程（0 返回）: ";
     int choice = 0;
     if (!readChoiceOrDefault(prompt, 0,
                              static_cast<int>(repo_.data().subjects.size()),
@@ -372,19 +314,34 @@ bool UserSession::chooseExamForSubject(const std::string &subjectId,
 
     if (filtered.empty())
     {
-        std::cout << "该科目没有可用考试。\n";
+        std::cout << "该课程没有可用考试。\n";
         return false;
     }
 
+    int defaultChoice = -1;
+    std::string defaultLabel;
     std::cout << "\n" << prompt << "：\n";
     for (size_t i = 0; i < filtered.size(); ++i)
+    {
         std::cout << "  " << (i + 1) << ". " << filtered[i].getName() << "（"
-                  << filtered[i].getDate() << "）\n";
+                  << filtered[i].getDate() << "）";
+        if (filtered[i].getId() == lastExamId_)
+        {
+            defaultChoice = static_cast<int>(i + 1);
+            defaultLabel = filtered[i].getName();
+            std::cout << " [上次]";
+        }
+        std::cout << "\n";
+    }
     std::cout << "  0. 返回\n";
 
+    std::string ask = defaultChoice > 0
+                          ? ("请选择考核（回车沿用：" + defaultLabel +
+                             "，0 返回）: ")
+                          : "请选择考核（0 返回）: ";
     int choice = 0;
-    if (!readIntInRange("请选择考试（0 返回）: ", 0,
-                        static_cast<int>(filtered.size()), choice))
+    if (!readChoiceOrDefault(ask, 0, static_cast<int>(filtered.size()),
+                             defaultChoice, choice))
         return false;
     if (choice == 0)
     {
@@ -392,6 +349,7 @@ bool UserSession::chooseExamForSubject(const std::string &subjectId,
         return false;
     }
     examId = filtered[static_cast<size_t>(choice - 1)].getId();
+    lastExamId_ = examId;
     return true;
 }
 
@@ -548,6 +506,18 @@ void UserSession::printAvailableFilterHints() const
         std::cout << "无";
     std::cout << "\n";
 
+    std::cout << "  课程：";
+    for (size_t i = 0; i < repo_.data().subjects.size(); ++i)
+    {
+        const Subject &sub = repo_.data().subjects[i];
+        if (i > 0)
+            std::cout << "，";
+        std::cout << sub.getId() << "(" << sub.getName() << ")";
+    }
+    if (repo_.data().subjects.empty())
+        std::cout << "无";
+    std::cout << "\n";
+
     std::vector<Exam> exams = trends_.sortedExams();
     std::cout << "  考试：";
     for (size_t i = 0; i < exams.size(); ++i)
@@ -557,18 +527,6 @@ void UserSession::printAvailableFilterHints() const
         std::cout << exams[i].getId() << "(" << exams[i].getName() << ")";
     }
     if (exams.empty())
-        std::cout << "无";
-    std::cout << "\n";
-
-    std::cout << "  科目：";
-    for (size_t i = 0; i < repo_.data().subjects.size(); ++i)
-    {
-        const Subject &sub = repo_.data().subjects[i];
-        if (i > 0)
-            std::cout << "，";
-        std::cout << sub.getId() << "(" << sub.getName() << ")";
-    }
-    if (repo_.data().subjects.empty())
         std::cout << "无";
     std::cout << "\n\n";
 }

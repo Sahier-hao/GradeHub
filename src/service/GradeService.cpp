@@ -7,6 +7,7 @@
 
 #include "GradeService.h"
 
+#include <algorithm>
 #include <sstream>
 
 #include "AccessGuard.h"
@@ -137,6 +138,104 @@ Result GradeService::queryForStudent(const SessionUser &user,
                       : 0.0;
     out.complete = (out.missingCount == 0 && out.absentCount == 0);
 
+    return Result::ok();
+}
+
+Result GradeService::queryCourseForStudent(const SessionUser &user,
+                                           const std::string &studentId,
+                                           const std::string &subjectId,
+                                           StudentCourseReport &out) const
+{
+    out = StudentCourseReport();
+
+    if (user.isStudent() && user.linkId != studentId)
+        return Result::fail("越权：学生只能查看本人成绩");
+
+    const Student *student = repo_.findStudent(studentId);
+    if (student == 0)
+        return Result::fail("学生不存在: " + studentId);
+
+    if (user.isTeacher())
+    {
+        Result access = checkClassAccess(user, student->getClassId());
+        if (!access.success)
+            return access;
+    }
+    else if (!user.isStudent() && !user.isAdmin())
+    {
+        return Result::fail("未知角色，拒绝访问");
+    }
+
+    const ClassGroup *cls = repo_.findClass(student->getClassId());
+    if (cls == 0)
+        return Result::fail("学生所在班级不存在");
+    const Subject *subject = repo_.findSubject(subjectId);
+    if (subject == 0)
+        return Result::fail("科目不存在: " + subjectId);
+
+    out.studentId = student->getId();
+    out.studentName = student->getName();
+    out.classId = cls->getId();
+    out.className = cls->getName();
+    out.subjectId = subject->getId();
+    out.subjectName = subject->getName();
+    out.fullMark = subject->getFullMark();
+    out.passMark = subject->getPassMark();
+
+    // 收集包含该课程的考核，并按考试日期升序（同日期按编号）排列。
+    std::vector<const Exam *> exams;
+    for (size_t i = 0; i < repo_.data().exams.size(); ++i)
+    {
+        const Exam &exam = repo_.data().exams[i];
+        if (exam.includesSubject(subjectId))
+            exams.push_back(&exam);
+    }
+    std::stable_sort(exams.begin(), exams.end(),
+                     [](const Exam *left, const Exam *right) {
+                         if (left->getDate() != right->getDate())
+                             return left->getDate() < right->getDate();
+                         return left->getId() < right->getId();
+                     });
+
+    int total = 0;
+    for (size_t i = 0; i < exams.size(); ++i)
+    {
+        const Exam *exam = exams[i];
+        CourseExamScoreView view;
+        view.examId = exam->getId();
+        view.examName = exam->getName();
+        view.examDate = exam->getDate();
+
+        const ScoreRecord *record =
+            repo_.findScore(studentId, exam->getId(), subjectId);
+        if (record == 0)
+        {
+            view.hasRecord = false;
+            view.status = ScoreStatus::Normal;
+            view.score = 0;
+            ++out.missingCount;
+        }
+        else if (record->isNormal())
+        {
+            view.hasRecord = true;
+            view.status = ScoreStatus::Normal;
+            view.score = record->getScore();
+            total += record->getScore();
+            ++out.normalCount;
+        }
+        else
+        {
+            view.hasRecord = true;
+            view.status = ScoreStatus::Absent;
+            view.score = -1;
+            ++out.absentCount;
+        }
+        out.exams.push_back(view);
+    }
+
+    out.average = out.normalCount > 0
+                      ? static_cast<double>(total) / out.normalCount
+                      : 0.0;
     return Result::ok();
 }
 

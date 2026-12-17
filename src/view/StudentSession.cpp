@@ -19,7 +19,7 @@ std::string StudentSession::roleTitle() const
 void StudentSession::printMenu() const
 {
     std::cout << "【学业查询】\n";
-    std::cout << "  1. 查看指定考试成绩（各科、总分、平均分）\n";
+    std::cout << "  1. 查看成绩（按课程看各次考核 / 按考试看各科与总分）\n";
     std::cout << "  2. 查看个人成绩趋势\n";
     std::cout << "  3. 查看个人信息\n";
     std::cout << "  4. 查看绩点与班级排名\n";
@@ -34,6 +34,37 @@ bool StudentSession::handle(int choice)
 {
     if (choice == 1)
     {
+        std::cout << "\n查看方式：\n"
+                  << "  1. 按课程（先选课程，再看该课程各次考核）\n"
+                  << "  2. 按考试（一次查看该考试各课程、总分、平均分）\n"
+                  << "  0. 返回\n";
+        int mode = 0;
+        if (!readIntInRange("请选择（0 返回）: ", 0, 2, mode))
+            return false;
+        if (mode == 0)
+        {
+            skipNextPause_ = true;
+            return true;
+        }
+
+        if (mode == 1)
+        {
+            std::string subjectId;
+            if (!chooseAnySubject(subjectId))
+                return true;
+
+            StudentCourseReport report;
+            Result result = grades_.queryCourseForStudent(
+                user_, user_.linkId, subjectId, report);
+            if (!result.success)
+            {
+                std::cout << "查询失败：" << result.message << "\n";
+                return true;
+            }
+            printStudentCourseReport(report);
+            return true;
+        }
+
         std::string examId;
         if (!chooseExam(examId))
             return true;
