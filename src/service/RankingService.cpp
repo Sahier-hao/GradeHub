@@ -1,7 +1,7 @@
 // ============================================================
 //  RankingService.cpp
 //  说明：排名只操作“下标数组”，不移动原始成绩表/学生表；同分规则与
-//        实验一 printRank() 一致。总分和平均分只统计该考试所有科目
+//        实验一 printRank() 一致。总分和平均分只统计该学期所有科目
 //        都正常录入的学生；缺考/未录入学生单列，避免不完整总分参与比较。
 // ============================================================
 
@@ -49,7 +49,7 @@ Result RankingService::build(const SessionUser &user,
     const ClassGroup *cls = repo_.findClass(classId);
     const Exam *exam = repo_.findExam(examId);
     if (exam == 0)
-        return Result::fail("考试不存在: " + examId);
+        return Result::fail("学期不存在: " + examId);
 
     out.classId = cls->getId();
     out.className = cls->getName();
@@ -63,7 +63,7 @@ Result RankingService::build(const SessionUser &user,
         if (subject == 0)
             return Result::fail("科目不存在: " + subjectId);
         if (!exam->includesSubject(subjectId))
-            return Result::fail("该科目不属于所选考试");
+            return Result::fail("该科目不属于所选学期");
         out.subjectName = subject->getName();
     }
 
@@ -101,7 +101,7 @@ Result RankingService::build(const SessionUser &user,
             continue;
         }
 
-        // 总分 / 平均分：要求该考试所有科目均有正常成绩。
+        // 总分 / 平均分：要求该学期所有科目均有正常成绩。
         int total = 0;
         bool complete = true;
         std::string reason;
@@ -177,10 +177,10 @@ Result RankingService::build(const SessionUser &user,
         std::reverse(out.rows.begin(), out.rows.end());
 
     if (metric == RankMetric::Total)
-        out.note = "总分排名仅纳入该考试所有科目均有正常成绩的学生；"
+        out.note = "总分排名仅纳入该学期所有科目均有正常成绩的学生；"
                    "缺考/未录入学生在下方单列。";
     else if (metric == RankMetric::Average)
-        out.note = "平均分 = 该考试所有正常科目总分 / 科目数；"
+        out.note = "平均分 = 该学期所有正常科目总分 / 科目数；"
                    "缺考/未录入学生不参与平均分排名。";
     else
         out.note = "单科排名只纳入该科有正常成绩的学生；缺考/未录入学生单列。";

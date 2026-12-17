@@ -286,7 +286,7 @@ std::string ReportService::lineChartSvg(const ClassTrend &classTrend,
 
     if (studentTrend != 0)
     {
-        // 学生成绩按考试对齐；缺考/未录入处断开折线，避免误读为连续。
+        // 学生成绩按学期对齐；缺考/未录入处断开折线，避免误读为连续。
         std::ostringstream segment;
         bool hasSegmentPoint = false;
         for (size_t i = 0; i < studentTrend->points.size(); ++i)

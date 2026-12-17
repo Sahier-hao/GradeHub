@@ -75,12 +75,12 @@ Result StatisticsService::compute(const SessionUser &user,
     const ClassGroup *cls = repo_.findClass(classId);
     const Exam *exam = repo_.findExam(examId);
     if (exam == 0)
-        return Result::fail("考试不存在: " + examId);
+        return Result::fail("学期不存在: " + examId);
     const Subject *subject = repo_.findSubject(subjectId);
     if (subject == 0)
         return Result::fail("科目不存在: " + subjectId);
     if (!exam->includesSubject(subjectId))
-        return Result::fail("该科目不属于所选考试");
+        return Result::fail("该科目不属于所选学期");
 
     out.classId = cls->getId();
     out.className = cls->getName();

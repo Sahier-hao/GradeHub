@@ -28,7 +28,7 @@ public:
                   const StatisticsService &stats, const TrendService &trends,
                   const std::string &exportDir, ILogger *logger = 0);
 
-    // subjectId 为空表示导出全部考试/科目；否则只导出该科目。
+    // subjectId 为空表示导出全部学期/科目；否则只导出该科目。
     Result exportStudentReport(const SessionUser &user,
                                const std::string &subjectId,
                                std::string &outPath) const;

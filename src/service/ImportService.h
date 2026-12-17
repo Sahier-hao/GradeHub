@@ -26,9 +26,9 @@ public:
         : repo_(repo), grades_(grades), logger_(logger) {}
 
     // 文件格式：UTF-8 文本，制表符或逗号分隔，可有表头与 # 注释行。
-    //   4 列：学号  考试编号  科目编号  分数
-    //   5 列：学号  考试编号  科目编号  分数  状态（normal/absent，或 正常/缺考）
-    //   3 列：学号  科目编号  分数        （考试取 defaultExamId）
+    //   4 列：学号  学期编号  科目编号  分数
+    //   5 列：学号  学期编号  科目编号  分数  状态（normal/absent，或 正常/缺考）
+    //   3 列：学号  科目编号  分数        （学期取 defaultExamId）
     // 分数列写“缺考”/“absent”等价于标记缺考。
     // 导入成功时 importedCount 为本批行数；失败时 report 含出错行号与原因。
     Result importScores(const SessionUser &actor, const std::string &path,

@@ -221,7 +221,7 @@ bool Repository::validate(std::string &error) const
     ids.clear();
     for (size_t i = 0; i < data_.exams.size(); ++i)
         ids.push_back(data_.exams[i].getId());
-    if (!checkUnique(ids, "考试", error))
+    if (!checkUnique(ids, "学期", error))
         return false;
 
     ids.clear();
@@ -273,6 +273,11 @@ bool Repository::validate(std::string &error) const
             error = "科目 " + s.getId() + " 的满分或及格线非法";
             return false;
         }
+        if (s.getCredit() <= 0.0)
+        {
+            error = "课程 " + s.getId() + " 的学分必须大于 0";
+            return false;
+        }
     }
 
     for (size_t i = 0; i < data_.exams.size(); ++i)
@@ -280,13 +285,13 @@ bool Repository::validate(std::string &error) const
         const Exam &e = data_.exams[i];
         if (!isIsoDate(e.getDate()))
         {
-            error = "考试 " + e.getId() + " 的日期必须为 YYYY-MM-DD: " +
+            error = "学期 " + e.getId() + " 的日期必须为 YYYY-MM-DD: " +
                     e.getDate();
             return false;
         }
         if (e.getSubjectIds().empty())
         {
-            error = "考试 " + e.getId() + " 没有配置科目";
+            error = "学期 " + e.getId() + " 没有配置科目";
             return false;
         }
         std::set<std::string> seen;
@@ -295,12 +300,12 @@ bool Repository::validate(std::string &error) const
             const std::string &subjectId = e.getSubjectIds()[k];
             if (findSubject(subjectId) == 0)
             {
-                error = "考试 " + e.getId() + " 的科目不存在: " + subjectId;
+                error = "学期 " + e.getId() + " 的科目不存在: " + subjectId;
                 return false;
             }
             if (seen.find(subjectId) != seen.end())
             {
-                error = "考试 " + e.getId() + " 的科目重复: " + subjectId;
+                error = "学期 " + e.getId() + " 的科目重复: " + subjectId;
                 return false;
             }
             seen.insert(subjectId);
@@ -319,7 +324,7 @@ bool Repository::validate(std::string &error) const
         const Exam *exam = findExam(r.getExamId());
         if (exam == 0)
         {
-            error = "成绩记录的考试不存在: " + r.getExamId();
+            error = "成绩记录的学期不存在: " + r.getExamId();
             return false;
         }
         if (findSubject(r.getSubjectId()) == 0)
@@ -329,7 +334,7 @@ bool Repository::validate(std::string &error) const
         }
         if (!exam->includesSubject(r.getSubjectId()))
         {
-            error = "成绩记录的科目不属于该考试: " + r.getExamId() + "/" +
+            error = "成绩记录的科目不属于该学期: " + r.getExamId() + "/" +
                     r.getSubjectId();
             return false;
         }

@@ -46,12 +46,12 @@ Result CompareService::compareClasses(const SessionUser &user,
 
     const Exam *exam = repo_.findExam(examId);
     if (exam == 0)
-        return Result::fail("考试不存在：" + examId);
+        return Result::fail("学期不存在：" + examId);
     const Subject *subject = repo_.findSubject(subjectId);
     if (subject == 0)
         return Result::fail("科目不存在：" + subjectId);
     if (!exam->includesSubject(subjectId))
-        return Result::fail("该科目不属于所选考试，无法对比");
+        return Result::fail("该科目不属于所选学期，无法对比");
 
     std::vector<std::string> targets = classIds;
     if (targets.empty())

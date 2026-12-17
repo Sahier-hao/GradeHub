@@ -29,7 +29,7 @@ void TeacherSession::printMenu() const
     std::cout << "  2. 刷新排名（总分 / 平均分 / 单科，升降序）\n";
     std::cout << "  3. 班级统计（平均、最高、最低、及格率、五档分布）\n";
     std::cout << "  4. 生成可视化报表（饼图 + 分数段柱状图）\n";
-    std::cout << "  5. 趋势与进步榜（个人 / 班级 / 两次考试对比）\n";
+    std::cout << "  5. 趋势与进步榜（个人 / 班级 / 两个学期对比）\n";
     std::cout << "  9. 学业预警与奖学金建议\n";
     std::cout << " 12. 多条件组合筛选（多列排序）\n";
     std::cout << " 13. 任教班级横向对比\n";
@@ -81,9 +81,9 @@ bool TeacherSession::handleScoreEntry()
     std::string classId, examId, subjectId;
     if (!chooseClass(classId))
         return true;
-    if (!chooseExam(examId))
+    if (!chooseAnySubject(subjectId))
         return true;
-    if (!chooseSubject(examId, subjectId))
+    if (!chooseExamForSubject(subjectId, "选择学期", examId))
         return true;
 
     while (true)
@@ -168,19 +168,26 @@ bool TeacherSession::chooseOrder(SortOrder &order)
 
 bool TeacherSession::handleRanking()
 {
-    std::string classId, examId;
+    std::string classId, examId, subjectId;
     if (!chooseClass(classId))
-        return true;
-    if (!chooseExam(examId))
         return true;
 
     RankMetric metric = RankMetric::Total;
     if (!chooseMetric(metric))
         return true;
 
-    std::string subjectId;
-    if (metric == RankMetric::Subject && !chooseSubject(examId, subjectId))
-        return true;
+    if (metric == RankMetric::Subject)
+    {
+        if (!chooseAnySubject(subjectId))
+            return true;
+        if (!chooseExamForSubject(subjectId, "选择学期", examId))
+            return true;
+    }
+    else
+    {
+        if (!chooseExam(examId))
+            return true;
+    }
 
     SortOrder order = SortOrder::Descending;
     if (!chooseOrder(order))
@@ -217,18 +224,27 @@ bool TeacherSession::handleRanking()
         RankMetric nextMetric = metric;
         if (!chooseMetric(nextMetric))
             continue;
-        std::string nextSubject = subjectId;
         if (nextMetric == RankMetric::Subject)
         {
-            if (!chooseSubject(examId, nextSubject))
+            std::string nextSubject = subjectId;
+            if (!chooseAnySubject(nextSubject))
                 continue;
+            std::string nextExam = examId;
+            if (!chooseExamForSubject(nextSubject, "选择学期", nextExam))
+                continue;
+            metric = nextMetric;
+            subjectId = nextSubject;
+            examId = nextExam;
         }
         else
         {
-            nextSubject.clear();
+            std::string nextExam = examId;
+            if (!chooseExam(nextExam))
+                continue;
+            metric = nextMetric;
+            subjectId.clear();
+            examId = nextExam;
         }
-        metric = nextMetric;
-        subjectId = nextSubject;
     }
 }
 
@@ -237,9 +253,9 @@ bool TeacherSession::handleStatistics()
     std::string classId, examId, subjectId;
     if (!chooseClass(classId))
         return true;
-    if (!chooseExam(examId))
+    if (!chooseAnySubject(subjectId))
         return true;
-    if (!chooseSubject(examId, subjectId))
+    if (!chooseExamForSubject(subjectId, "选择学期", examId))
         return true;
 
     SubjectStatistics stats;
@@ -258,9 +274,9 @@ bool TeacherSession::handleReport()
     std::string classId, examId, subjectId;
     if (!chooseClass(classId))
         return true;
-    if (!chooseExam(examId))
+    if (!chooseAnySubject(subjectId))
         return true;
-    if (!chooseSubject(examId, subjectId))
+    if (!chooseExamForSubject(subjectId, "选择学期", examId))
         return true;
 
     SubjectStatistics stats;
@@ -298,11 +314,11 @@ bool TeacherSession::handleTrends()
     {
         printHeader("趋势与进步榜");
         std::cout << "班级：" << repo_.findClass(classId)->getName()
-                  << "    科目："
+                  << "    课程："
                   << repo_.findSubject(subjectId)->getName() << "\n";
         std::cout << "  1. 个人趋势\n";
         std::cout << "  2. 班级趋势\n";
-        std::cout << "  3. 进步榜（两次考试对比）\n";
+        std::cout << "  3. 进步榜（两个学期对比）\n";
         std::cout << "  4. 生成趋势 HTML\n";
         std::cout << "  0. 返回教师菜单\n";
 
@@ -341,10 +357,10 @@ bool TeacherSession::handleTrends()
         else if (choice == 3)
         {
             std::string previousExamId, currentExamId;
-            if (!chooseExamForSubject(subjectId, "选择前一次考试",
+            if (!chooseExamForSubject(subjectId, "选择前一个学期",
                                       previousExamId))
                 continue;
-            if (!chooseExamForSubject(subjectId, "选择后一次考试",
+            if (!chooseExamForSubject(subjectId, "选择后一个学期",
                                       currentExamId))
                 continue;
 
@@ -403,9 +419,9 @@ bool TeacherSession::handleAbsence()
     std::string classId, examId, subjectId;
     if (!chooseClass(classId))
         return true;
-    if (!chooseExam(examId))
+    if (!chooseAnySubject(subjectId))
         return true;
-    if (!chooseSubject(examId, subjectId))
+    if (!chooseExamForSubject(subjectId, "选择学期", examId))
         return true;
 
     while (true)
@@ -627,7 +643,7 @@ bool TeacherSession::handleAssessments()
     std::string classId, examId;
     if (!chooseClass(classId))
         return true;
-    if (!chooseFinalExam(examId))
+    if (!chooseExam(examId))
         return true;
 
     AssessmentBoard board;
@@ -646,7 +662,7 @@ bool TeacherSession::handleBatchImport()
     std::string path, defaultExam;
     if (!readLine("导入文件路径: ", path))
         return true;
-    if (!readLine("默认考试编号（3 列文件必填，4/5 列可留空）: ", defaultExam))
+    if (!readLine("默认学期编号（3 列文件必填，4/5 列可留空）: ", defaultExam))
         return true;
 
     int count = 0;
@@ -670,13 +686,13 @@ bool TeacherSession::handleScreen()
         return true;
     if (!trimText(input).empty())
         filter.classIds.push_back(trimText(input));
-    if (!readLine("考试编号（空=全部）: ", input))
-        return true;
-    filter.examId = trimText(input);
-    if (!readLine("科目编号（空=全部）: ", input))
+    if (!readLine("课程编号（空=全部）: ", input))
         return true;
     if (!trimText(input).empty())
         filter.subjectIds.push_back(trimText(input));
+    if (!readLine("学期编号（空=全部）: ", input))
+        return true;
+    filter.examId = trimText(input);
     if (!readLine("关键字（学号/姓名，空=不限）: ", input))
         return true;
     filter.keyword = trimText(input);
@@ -697,7 +713,7 @@ bool TeacherSession::handleScreen()
         std::istringstream iss(trimText(input));
         iss >> filter.maxScore;
     }
-    if (!readLine("排序字段 1学号 2姓名 3班级 4科目 5分数 6考试，可逗号多列（空=默认）: ",
+    if (!readLine("排序字段 1学号 2姓名 3班级 4课程 5分数 6学期，可逗号多列（空=默认）: ",
                   input))
         return true;
 
@@ -740,8 +756,8 @@ bool TeacherSession::handleScreen()
     }
 
     std::cout << padRight("学号", 14) << padRight("姓名", 12)
-              << padRight("班级", 14) << padRight("考试", 12)
-              << padRight("科目", 12) << padRight("状态", 8) << "分数\n";
+              << padRight("班级", 14) << padRight("学期", 12)
+              << padRight("课程", 12) << padRight("状态", 8) << "分数\n";
     printRule('-');
     for (size_t i = 0; i < rows.size(); ++i)
     {
@@ -782,9 +798,9 @@ bool TeacherSession::handleScreen()
 bool TeacherSession::handleCompare()
 {
     std::string examId, subjectId;
-    if (!chooseExam(examId))
+    if (!chooseAnySubject(subjectId))
         return true;
-    if (!chooseSubject(examId, subjectId))
+    if (!chooseExamForSubject(subjectId, "选择学期", examId))
         return true;
 
     const Teacher *teacher = repo_.findTeacher(user_.linkId);

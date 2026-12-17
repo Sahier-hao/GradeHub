@@ -90,24 +90,28 @@ private:
 class Subject
 {
 public:
-    Subject() : fullMark_(100), passMark_(60) {}
+    Subject() : fullMark_(100), passMark_(60), credit_(1.0) {}
     Subject(const std::string &id, const std::string &name,
-            int fullMark, int passMark)
-        : id_(id), name_(name), fullMark_(fullMark), passMark_(passMark) {}
+            int fullMark, int passMark, double credit = 1.0)
+        : id_(id), name_(name), fullMark_(fullMark), passMark_(passMark),
+          credit_(credit) {}
 
     const std::string &getId() const { return id_; }
     const std::string &getName() const { return name_; }
     int getFullMark() const { return fullMark_; }
     int getPassMark() const { return passMark_; }
+    // 学分：用于学分绩点（GPA = Σ学分×绩点 / Σ学分）。
+    double getCredit() const { return credit_; }
 
 private:
     std::string id_;
     std::string name_;
     int fullMark_;
     int passMark_;
+    double credit_;
 };
 
-// ---------- 考试 ----------
+// ---------- 学期 ----------
 class Exam
 {
 public:
@@ -152,7 +156,7 @@ private:
 };
 
 // ---------- 成绩记录 ----------
-// 一条记录由“学生 + 考试 + 科目”唯一确定，分数与状态放在一起，
+// 一条记录由“学生 + 学期 + 科目”唯一确定，分数与状态放在一起，
 // 避免实验二 scoreAt() 返回可写引用导致总分过期的问题。
 class ScoreRecord
 {

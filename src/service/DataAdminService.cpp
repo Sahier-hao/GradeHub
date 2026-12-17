@@ -254,7 +254,7 @@ Result DataAdminService::updateStudent(const SessionUser &actor,
     if (repo_.findClass(item.getClassId()) == 0)
         return Result::fail("班级不存在：" + item.getClassId());
 
-    // 换班时成绩仍在原班级的考试记录里，但统计按“当前班级 + 成绩表”计算，
+    // 换班时成绩仍在原班级的学期记录里，但统计按“当前班级 + 成绩表”计算，
     // 因此只提示，不阻断；跨班成绩的既有口径由 GradeService 的归属校验保证。
     // 同步更新绑定学生账号的显示名，保持登录名与档案姓名一致。
     RepositoryData snapshot = repo_.data();
@@ -404,8 +404,8 @@ Result DataAdminService::removeSubject(const SessionUser &actor,
     {
         if (repo_.data().exams[i].includesSubject(id))
         {
-            logEvent(actor, "删除科目", id, "失败", "考试仍包含该科目");
-            return Result::fail("拒绝删除：考试 " +
+            logEvent(actor, "删除科目", id, "失败", "学期仍包含该科目");
+            return Result::fail("拒绝删除：学期 " +
                                 repo_.data().exams[i].getId() + " 仍包含该科目");
         }
     }
@@ -429,19 +429,19 @@ Result DataAdminService::removeSubject(const SessionUser &actor,
     return Result::ok("已删除科目：" + id);
 }
 
-// ---------------- 考试 ----------------
+// ---------------- 学期 ----------------
 
 Result DataAdminService::addExam(const SessionUser &actor, const Exam &item)
 {
-    Result guard = requireAdmin(actor, "新增考试");
+    Result guard = requireAdmin(actor, "新增学期");
     if (!guard.success)
         return guard;
     if (item.getId().empty())
-        return Result::fail("考试编号不能为空");
+        return Result::fail("学期编号不能为空");
     if (repo_.findExam(item.getId()) != 0)
-        return Result::fail("考试编号已存在：" + item.getId());
+        return Result::fail("学期编号已存在：" + item.getId());
     if (item.getSubjectIds().empty())
-        return Result::fail("考试至少要包含一科");
+        return Result::fail("学期至少要包含一科");
     for (size_t i = 0; i < item.getSubjectIds().size(); ++i)
     {
         if (repo_.findSubject(item.getSubjectIds()[i]) == 0)
@@ -454,20 +454,20 @@ Result DataAdminService::addExam(const SessionUser &actor, const Exam &item)
     if (!saveOrRollback(snapshot, error))
         return Result::fail("保存失败，已回滚：" + error);
 
-    logEvent(actor, "新增考试", item.getId(), "成功", item.getName());
-    return Result::ok("已新增考试：" + item.getName());
+    logEvent(actor, "新增学期", item.getId(), "成功", item.getName());
+    return Result::ok("已新增学期：" + item.getName());
 }
 
 Result DataAdminService::updateExam(const SessionUser &actor, const Exam &item)
 {
-    Result guard = requireAdmin(actor, "修改考试");
+    Result guard = requireAdmin(actor, "修改学期");
     if (!guard.success)
         return guard;
     Exam *target = findExamMutable(item.getId());
     if (target == 0)
-        return Result::fail("考试不存在：" + item.getId());
+        return Result::fail("学期不存在：" + item.getId());
     if (item.getSubjectIds().empty())
-        return Result::fail("考试至少要包含一科");
+        return Result::fail("学期至少要包含一科");
     for (size_t i = 0; i < item.getSubjectIds().size(); ++i)
     {
         if (repo_.findSubject(item.getSubjectIds()[i]) == 0)
@@ -478,8 +478,8 @@ Result DataAdminService::updateExam(const SessionUser &actor, const Exam &item)
         const ScoreRecord &r = repo_.data().scores[i];
         if (r.getExamId() == item.getId() && !item.includesSubject(r.getSubjectId()))
         {
-            return Result::fail("该考试已有科目 " + r.getSubjectId() +
-                                " 的成绩，不能从考试中移除该科");
+            return Result::fail("该学期已有科目 " + r.getSubjectId() +
+                                " 的成绩，不能从学期中移除该科");
         }
     }
 
@@ -489,14 +489,14 @@ Result DataAdminService::updateExam(const SessionUser &actor, const Exam &item)
     if (!saveOrRollback(snapshot, error))
         return Result::fail("保存失败，已回滚：" + error);
 
-    logEvent(actor, "修改考试", item.getId(), "成功", item.getName());
-    return Result::ok("已修改考试：" + item.getName());
+    logEvent(actor, "修改学期", item.getId(), "成功", item.getName());
+    return Result::ok("已修改学期：" + item.getName());
 }
 
 Result DataAdminService::removeExam(const SessionUser &actor,
                                     const std::string &id)
 {
-    Result guard = requireAdmin(actor, "删除考试");
+    Result guard = requireAdmin(actor, "删除学期");
     if (!guard.success)
         return guard;
 
@@ -512,14 +512,14 @@ Result DataAdminService::removeExam(const SessionUser &actor,
         }
     }
     if (!found)
-        return Result::fail("考试不存在：" + id);
+        return Result::fail("学期不存在：" + id);
 
     for (size_t i = 0; i < repo_.data().scores.size(); ++i)
     {
         if (repo_.data().scores[i].getExamId() == id)
         {
-            logEvent(actor, "删除考试", id, "失败", "仍有成绩记录");
-            return Result::fail("拒绝删除：该考试仍有成绩记录");
+            logEvent(actor, "删除学期", id, "失败", "仍有成绩记录");
+            return Result::fail("拒绝删除：该学期仍有成绩记录");
         }
     }
 
@@ -530,8 +530,8 @@ Result DataAdminService::removeExam(const SessionUser &actor,
     if (!saveOrRollback(snapshot, error))
         return Result::fail("保存失败，已回滚：" + error);
 
-    logEvent(actor, "删除考试", id, "成功", "");
-    return Result::ok("已删除考试：" + id);
+    logEvent(actor, "删除学期", id, "成功", "");
+    return Result::ok("已删除学期：" + id);
 }
 
 // ---------------- 教师 ----------------

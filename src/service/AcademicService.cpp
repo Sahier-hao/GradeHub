@@ -1,7 +1,7 @@
 // ============================================================
 //  AcademicService.cpp
 //  说明：个人学业概览复用 RankingService 的 1、1、3 名次规则；
-//        同一场考试科目集合固定，总分排名与平均分排名等价，单次构建即可；
+//        同一场学期科目集合固定，总分排名与平均分排名等价，单次构建即可；
 //        学业评定由 AcademicPolicy 驱动，缺考或未录入学生单列不误判挂科。
 // ============================================================
 
@@ -177,10 +177,7 @@ Result AcademicService::assessStudent(const SessionUser &user,
     if (cls == 0)
         return Result::fail("学生所在班级不存在");
     if (exam == 0)
-        return Result::fail("考试不存在: " + examId);
-    if (!isFinalExam(*exam))
-        return Result::fail(
-            "绩点计算与学业预警/奖学金评定仅基于期末考试，期中考试不参与评定");
+        return Result::fail("学期不存在: " + examId);
 
     out.studentId = student->getId();
     out.studentName = student->getName();
@@ -190,6 +187,7 @@ Result AcademicService::assessStudent(const SessionUser &user,
     out.examName = exam->getName();
 
     double pointSum = 0.0;
+    double creditSum = 0.0;
     bool complete = true;
     const std::vector<std::string> &subjectIds = exam->getSubjectIds();
     for (size_t i = 0; i < subjectIds.size(); ++i)
@@ -219,11 +217,13 @@ Result AcademicService::assessStudent(const SessionUser &user,
         if (rankRow != 0)
             row.rank = rankRow->rank;
         out.subjects.push_back(row);
-        pointSum += gradePointOf(record->getScore(), subject->getFullMark(),
-                                 subject->getPassMark());
+        double point = gradePointOf(record->getScore(), subject->getFullMark(),
+                                    subject->getPassMark());
+        pointSum += point * subject->getCredit();
+        creditSum += subject->getCredit();
     }
 
-    // 同一考试科目数恒定，总分与平均分名次严格一致，只需构建一次总分排名。
+    // 同一学期科目数恒定，总分与平均分名次严格一致，只需构建一次总分排名。
     RankingResult totalRanking;
     Result totalResult =
         rankings_.build(user, cls->getId(), examId, RankMetric::Total, "",
@@ -239,11 +239,10 @@ Result AcademicService::assessStudent(const SessionUser &user,
     }
     out.participantCount = static_cast<int>(totalRanking.rows.size());
     out.complete = complete && total != 0;
-    out.gpa = subjectIds.empty()
-                  ? 0.0
-                  : pointSum / static_cast<double>(subjectIds.size());
-    out.note = "仅基于期末考试计算；绩点为各科 4.0 制分段值的不加权平均；"
-               "排名复用班级 1、1、3 规则；缺考或未录入不进入总分/平均分排名。";
+    out.gpa = creditSum > 0.0 ? pointSum / creditSum : 0.0;
+    out.note = "按所选学期的课程成绩计算；绩点为各科 4.0 制分段值按学分加权"
+               "（Σ学分×绩点 / Σ学分）；排名复用班级 1、1、3 规则；"
+               "缺考或未录入不进入总分/平均分排名。";
     return Result::ok();
 }
 
@@ -261,10 +260,7 @@ Result AcademicService::assessClass(const SessionUser &user,
     const ClassGroup *cls = repo_.findClass(classId);
     const Exam *exam = repo_.findExam(examId);
     if (exam == 0)
-        return Result::fail("考试不存在: " + examId);
-    if (!isFinalExam(*exam))
-        return Result::fail(
-            "绩点计算与学业预警/奖学金评定仅基于期末考试，期中考试不参与评定");
+        return Result::fail("学期不存在: " + examId);
 
     out.classId = cls->getId();
     out.className = cls->getName();
@@ -284,6 +280,7 @@ Result AcademicService::assessClass(const SessionUser &user,
     {
         const Student *student = students[i];
         double pointSum = 0.0;
+        double creditSum = 0.0;
         int failedCount = 0;
         std::string reason;
         const std::vector<std::string> &subjectIds = exam->getSubjectIds();
@@ -303,8 +300,10 @@ Result AcademicService::assessClass(const SessionUser &user,
                 continue;
             }
 
-            pointSum += gradePointOf(record->getScore(), subject->getFullMark(),
-                                     subject->getPassMark());
+            double point = gradePointOf(record->getScore(), subject->getFullMark(),
+                                        subject->getPassMark());
+            pointSum += point * subject->getCredit();
+            creditSum += subject->getCredit();
             if (record->getScore() < subject->getPassMark())
                 ++failedCount;
         }
@@ -322,9 +321,7 @@ Result AcademicService::assessClass(const SessionUser &user,
         AssessmentRow row;
         row.studentId = student->getId();
         row.studentName = student->getName();
-        row.gpa = subjectIds.empty()
-                      ? 0.0
-                      : pointSum / static_cast<double>(subjectIds.size());
+        row.gpa = creditSum > 0.0 ? pointSum / creditSum : 0.0;
         row.failedCount = failedCount;
         row.rank = rankRow->rank;
         row.warning = evaluateWarning(row.gpa, failedCount, row.rank,
@@ -335,7 +332,8 @@ Result AcademicService::assessClass(const SessionUser &user,
     }
 
     std::stable_sort(out.rows.begin(), out.rows.end(), assessmentOrder);
-    out.note = "仅基于期末考试评定，且仅纳入所有科目均有正常成绩的学生。红色预警："
+    out.note = "按所选学期的课程成绩评定，绩点按学分加权（Σ学分×绩点/Σ学分），"
+               "仅纳入所有课程均有正常成绩的学生。红色预警："
                "挂科≥3 或绩点<1.0；橙色：挂科=2 或绩点<2.0；黄色：挂科=1、"
                "绩点<2.5 或排名处于后 20%。奖学金要求无挂科，按绩点与班级排名分档。";
     return Result::ok();

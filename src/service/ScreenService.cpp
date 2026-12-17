@@ -100,7 +100,7 @@ std::string ScreenService::fieldName(int field)
     case 5:
         return "分数";
     case 6:
-        return "考试";
+        return "学期";
     default:
         return "未知";
     }
@@ -157,7 +157,7 @@ Result ScreenService::screen(const SessionUser &user, const ScreenFilter &filter
         }
     }
 
-    // 2. 确定考试
+    // 2. 确定学期
     std::vector<std::string> exams;
     if (filter.examId.empty())
     {
@@ -167,7 +167,7 @@ Result ScreenService::screen(const SessionUser &user, const ScreenFilter &filter
     else
     {
         if (repo_.findExam(filter.examId) == 0)
-            return Result::fail("考试不存在：" + filter.examId);
+            return Result::fail("学期不存在：" + filter.examId);
         exams.push_back(filter.examId);
     }
 
@@ -276,7 +276,7 @@ Result ScreenService::screen(const SessionUser &user, const ScreenFilter &filter
         }
     }
 
-    // 4. 多列稳定排序（默认：班级 → 学号 → 考试 → 科目）
+    // 4. 多列稳定排序（默认：班级 → 学号 → 学期 → 科目）
     std::vector<ScreenSortKey> keys = sortKeys;
     if (keys.empty())
     {
@@ -300,7 +300,7 @@ Result ScreenService::exportRows(const SessionUser &user,
     }
 
     std::ostringstream oss;
-    oss << "学号\t姓名\t班级\t考试\t科目\t状态\t分数\n";
+    oss << "学号\t姓名\t班级\t学期\t科目\t状态\t分数\n";
     for (size_t i = 0; i < rows.size(); ++i)
     {
         const ScreenRow &row = rows[i];

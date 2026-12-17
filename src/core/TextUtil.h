@@ -38,7 +38,7 @@ std::string padRight(const std::string &text, int width);
 // 固定小数位格式化，例如 formatFixed(73.0, 1) -> "73.0"。
 std::string formatFixed(double value, int precision);
 
-// 把班级/考试/科目名转换为安全的文件名片段（保留中文）。
+// 把班级/学期/科目名转换为安全的文件名片段（保留中文）。
 std::string sanitizeFileName(const std::string &text);
 
 std::string escapeHtml(const std::string &text);

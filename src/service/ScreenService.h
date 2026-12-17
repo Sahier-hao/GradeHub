@@ -1,6 +1,6 @@
 // ============================================================
 //  ScreenService.h
-//  说明：（五）4 多条件组合筛选。按班级、考试、科目、分数段、关键字、状态
+//  说明：（五）4 多条件组合筛选。按班级、学期、科目、分数段、关键字、状态
 //        组合过滤成绩记录，并支持多列稳定排序（只排结果下标，不改原数据）。
 // ============================================================
 
@@ -21,8 +21,8 @@ namespace gradehub
 struct ScreenFilter
 {
     std::vector<std::string> classIds;    // 空 = 全部可见班级
-    std::string examId;                   // 空 = 全部考试
-    std::vector<std::string> subjectIds;  // 空 = 考试内全部科目
+    std::string examId;                   // 空 = 全部学期
+    std::vector<std::string> subjectIds;  // 空 = 学期内全部科目
     std::string keyword;                  // 学号/姓名模糊匹配（不区分大小写）
     std::string status;                   // "" 全部 / normal / absent / missing
     int minScore;                         // 分数段，含端点
@@ -48,7 +48,7 @@ struct ScreenRow
     ScreenRow() : hasRecord(false), scoreStatus(ScoreStatus::Normal), score(-1) {}
 };
 
-// 排序字段：1 学号、2 姓名、3 班级、4 科目、5 分数、6 考试。
+// 排序字段：1 学号、2 姓名、3 班级、4 科目、5 分数、6 学期。
 struct ScreenSortKey
 {
     int field;

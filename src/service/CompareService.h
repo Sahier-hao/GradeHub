@@ -47,7 +47,7 @@ public:
     CompareService(const Repository &repo, const StatisticsService &stats)
         : repo_(repo), stats_(stats) {}
 
-    // 同一考试 + 同一科目才可比；student 角色不允许做班级对比。
+    // 同一学期 + 同一科目才可比；student 角色不允许做班级对比。
     // classIds 为空时：管理员对比全部班级，教师对比自己任教班级。
     Result compareClasses(const SessionUser &user, const std::string &examId,
                           const std::string &subjectId,

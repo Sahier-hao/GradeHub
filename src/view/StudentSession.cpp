@@ -19,7 +19,7 @@ std::string StudentSession::roleTitle() const
 void StudentSession::printMenu() const
 {
     std::cout << "【学业查询】\n";
-    std::cout << "  1. 查看指定考试成绩（各科、总分、平均分）\n";
+    std::cout << "  1. 查看成绩（按学期查看该学期课程、总分与平均分）\n";
     std::cout << "  2. 查看个人成绩趋势\n";
     std::cout << "  3. 查看个人信息\n";
     std::cout << "  4. 查看绩点与班级排名\n";
@@ -34,6 +34,8 @@ bool StudentSession::handle(int choice)
 {
     if (choice == 1)
     {
+        // 每学期的课程由各学期自行维护，学生端只按学期查看；
+        // 不再提供“按课程”跨学期查看入口。
         std::string examId;
         if (!chooseExam(examId))
             return true;
@@ -99,7 +101,7 @@ bool StudentSession::handleProfile() const
 bool StudentSession::handleAcademic()
 {
     std::string examId;
-    if (!chooseFinalExam(examId))
+    if (!chooseExam(examId))
         return true;
 
     AcademicOverview overview;
