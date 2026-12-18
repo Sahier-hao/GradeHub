@@ -47,11 +47,16 @@ Result CompareService::compareClasses(const SessionUser &user,
     const Exam *exam = repo_.findExam(examId);
     if (exam == 0)
         return Result::fail("学期不存在：" + examId);
-    const Subject *subject = repo_.findSubject(subjectId);
-    if (subject == 0)
-        return Result::fail("科目不存在：" + subjectId);
-    if (!exam->includesSubject(subjectId))
-        return Result::fail("该科目不属于所选学期，无法对比");
+
+    const Subject *subject = 0;
+    if (!subjectId.empty())
+    {
+        subject = repo_.findSubject(subjectId);
+        if (subject == 0)
+            return Result::fail("科目不存在：" + subjectId);
+        if (!exam->includesSubject(subjectId))
+            return Result::fail("该科目不属于所选学期，无法对比");
+    }
 
     std::vector<std::string> targets = classIds;
     if (targets.empty())
@@ -67,30 +72,71 @@ Result CompareService::compareClasses(const SessionUser &user,
         if (!canSeeClass(user, targets[i]))
             return Result::fail("越权：不能对比未任教的班级 " + targets[i]);
 
-        SubjectStatistics stats;
-        Result result = stats_.compute(user, targets[i], examId, subjectId, stats);
-        if (!result.success)
-            return result;
-
         ClassCompareRow row;
-        row.classId = stats.classId;
-        row.className = stats.className;
-        row.studentCount = stats.classStudentCount;
-        row.participantCount = stats.participantCount;
-        row.absentCount = stats.absentCount;
-        row.missingCount = stats.missingCount;
-        row.hasScores = stats.hasScores;
-        row.average = stats.average;
-        row.highest = stats.highest;
-        row.lowest = stats.lowest;
-        row.passRate = stats.passRate;
-        row.distribution = stats.distribution;
-        // 优秀率不新增计数：直接取五档分布里的 90-100 档除以实考人数。
-        row.excellentRate =
-            stats.participantCount > 0
-                ? static_cast<double>(stats.distribution[4]) /
-                      stats.participantCount
-                : 0.0;
+        if (subject == 0)
+        {
+            SemesterStatistics semester;
+            Result result =
+                stats_.computeSemester(user, targets[i], examId, semester);
+            if (!result.success)
+                return result;
+
+            row.classId = semester.classId;
+            row.className = semester.className;
+            row.examId = semester.examId;
+            row.examName = semester.examName;
+            row.studentCount = semester.classStudentCount;
+            row.participantCount = semester.participantCount;
+            row.normalCount = semester.normalCount;
+            row.courseCount = static_cast<int>(exam->getSubjectIds().size());
+            row.absentCount = semester.absentCount;
+            row.missingCount = semester.missingCount;
+            row.hasScores = semester.hasScores;
+            row.average = semester.average;
+            row.averageGpa = semester.averageGpa;
+            row.highest = semester.highest;
+            row.lowest = semester.lowest;
+            row.passRate = semester.passRate;
+            row.distribution = semester.distribution;
+            row.excellentRate =
+                semester.normalCount > 0
+                    ? static_cast<double>(semester.distribution[4]) /
+                          semester.normalCount
+                    : 0.0;
+        }
+        else
+        {
+            SubjectStatistics stats;
+            Result result =
+                stats_.compute(user, targets[i], examId, subjectId, stats);
+            if (!result.success)
+                return result;
+
+            row.classId = stats.classId;
+            row.className = stats.className;
+            row.examId = stats.examId;
+            row.examName = stats.examName;
+            row.subjectId = stats.subjectId;
+            row.subjectName = stats.subjectName;
+            row.studentCount = stats.classStudentCount;
+            row.participantCount = stats.participantCount;
+            row.normalCount = stats.participantCount;
+            row.courseCount = 1;
+            row.absentCount = stats.absentCount;
+            row.missingCount = stats.missingCount;
+            row.hasScores = stats.hasScores;
+            row.average = stats.average;
+            row.averageGpa = stats.averageGpa;
+            row.highest = stats.highest;
+            row.lowest = stats.lowest;
+            row.passRate = stats.passRate;
+            row.distribution = stats.distribution;
+            row.excellentRate =
+                stats.participantCount > 0
+                    ? static_cast<double>(stats.distribution[4]) /
+                          stats.participantCount
+                    : 0.0;
+        }
         out.push_back(row);
     }
 

@@ -138,15 +138,29 @@ Result DataAdminService::addClass(const SessionUser &actor,
         return Result::fail("班级编号不能为空");
     if (repo_.findClass(item.getId()) != 0)
         return Result::fail("班级编号已存在：" + item.getId());
+    if (!item.getHeadTeacherId().empty() &&
+        repo_.findTeacher(item.getHeadTeacherId()) == 0)
+        return Result::fail("班主任教师不存在：" + item.getHeadTeacherId());
 
     RepositoryData snapshot = repo_.data();
     repo_.data().classes.push_back(item);
+    bool attached = false;
+    if (!item.getHeadTeacherId().empty())
+    {
+        Teacher *head = findTeacherMutable(item.getHeadTeacherId());
+        if (head != 0)
+            attached = head->addClassId(item.getId());
+    }
     std::string error;
     if (!saveOrRollback(snapshot, error))
         return Result::fail("保存失败，已回滚：" + error);
 
-    logEvent(actor, "新增班级", item.getId(), "成功", item.getName());
-    return Result::ok("已新增班级：" + item.getName());
+    std::string detail = item.getName();
+    if (attached)
+        detail += "；已加入班主任任教班级";
+    logEvent(actor, "新增班级", item.getId(), "成功", detail);
+    return Result::ok("已新增班级：" + item.getName() +
+                      (attached ? "；已加入班主任任教班级" : ""));
 }
 
 Result DataAdminService::updateClass(const SessionUser &actor,
@@ -158,15 +172,29 @@ Result DataAdminService::updateClass(const SessionUser &actor,
     ClassGroup *target = findClassMutable(item.getId());
     if (target == 0)
         return Result::fail("班级不存在：" + item.getId());
+    if (!item.getHeadTeacherId().empty() &&
+        repo_.findTeacher(item.getHeadTeacherId()) == 0)
+        return Result::fail("班主任教师不存在：" + item.getHeadTeacherId());
 
     RepositoryData snapshot = repo_.data();
     *target = item;
+    bool attached = false;
+    if (!item.getHeadTeacherId().empty())
+    {
+        Teacher *head = findTeacherMutable(item.getHeadTeacherId());
+        if (head != 0)
+            attached = head->addClassId(item.getId());
+    }
     std::string error;
     if (!saveOrRollback(snapshot, error))
         return Result::fail("保存失败，已回滚：" + error);
 
-    logEvent(actor, "修改班级", item.getId(), "成功", item.getName());
-    return Result::ok("已修改班级：" + item.getName());
+    std::string detail = item.getName();
+    if (attached)
+        detail += "；已加入班主任任教班级";
+    logEvent(actor, "修改班级", item.getId(), "成功", detail);
+    return Result::ok("已修改班级：" + item.getName() +
+                      (attached ? "；已加入班主任任教班级" : ""));
 }
 
 Result DataAdminService::removeClass(const SessionUser &actor,
@@ -444,8 +472,21 @@ Result DataAdminService::addExam(const SessionUser &actor, const Exam &item)
         return Result::fail("学期至少要包含一科");
     for (size_t i = 0; i < item.getSubjectIds().size(); ++i)
     {
-        if (repo_.findSubject(item.getSubjectIds()[i]) == 0)
-            return Result::fail("科目不存在：" + item.getSubjectIds()[i]);
+        const std::string &subjectId = item.getSubjectIds()[i];
+        if (repo_.findSubject(subjectId) == 0)
+            return Result::fail("科目不存在：" + subjectId);
+        for (size_t k = 0; k < i; ++k)
+        {
+            if (item.getSubjectIds()[k] == subjectId)
+                return Result::fail("课程重复：" + subjectId);
+        }
+        for (size_t k = 0; k < repo_.data().exams.size(); ++k)
+        {
+            if (repo_.data().exams[k].includesSubject(subjectId))
+                return Result::fail("课程 " + subjectId + " 已属于学期 " +
+                                    repo_.data().exams[k].getId() +
+                                    "，一门课程只能属于一个学期");
+        }
     }
 
     RepositoryData snapshot = repo_.data();
@@ -470,8 +511,23 @@ Result DataAdminService::updateExam(const SessionUser &actor, const Exam &item)
         return Result::fail("学期至少要包含一科");
     for (size_t i = 0; i < item.getSubjectIds().size(); ++i)
     {
-        if (repo_.findSubject(item.getSubjectIds()[i]) == 0)
-            return Result::fail("科目不存在：" + item.getSubjectIds()[i]);
+        const std::string &subjectId = item.getSubjectIds()[i];
+        if (repo_.findSubject(subjectId) == 0)
+            return Result::fail("科目不存在：" + subjectId);
+        for (size_t k = 0; k < i; ++k)
+        {
+            if (item.getSubjectIds()[k] == subjectId)
+                return Result::fail("课程重复：" + subjectId);
+        }
+        for (size_t k = 0; k < repo_.data().exams.size(); ++k)
+        {
+            const Exam &other = repo_.data().exams[k];
+            if (other.getId() != item.getId() &&
+                other.includesSubject(subjectId))
+                return Result::fail("课程 " + subjectId + " 已属于学期 " +
+                                    other.getId() +
+                                    "，一门课程只能属于一个学期");
+        }
     }
     for (size_t i = 0; i < repo_.data().scores.size(); ++i)
     {
@@ -579,6 +635,14 @@ Result DataAdminService::updateTeacher(const SessionUser &actor,
     {
         if (repo_.findClass(item.getClassIds()[i]) == 0)
             return Result::fail("任教班级不存在：" + item.getClassIds()[i]);
+    }
+    for (size_t i = 0; i < repo_.data().classes.size(); ++i)
+    {
+        const ClassGroup &cls = repo_.data().classes[i];
+        if (cls.getHeadTeacherId() == item.getId() &&
+            !item.teaches(cls.getId()))
+            return Result::fail("教师仍是班级 " + cls.getId() +
+                                " 的班主任，任教班级必须包含该班");
     }
 
     RepositoryData snapshot = repo_.data();

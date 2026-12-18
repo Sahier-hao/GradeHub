@@ -32,6 +32,8 @@ public:
     const Teacher *findTeacher(const std::string &id) const;
     const Subject *findSubject(const std::string &id) const;
     const Exam *findExam(const std::string &id) const;
+    // 一门课程只能属于一个学期；返回该课程所在学期，未分配时返回 0。
+    const Exam *findExamForSubject(const std::string &subjectId) const;
     const Account *findAccount(const std::string &username) const;
 
     Student *findStudent(const std::string &id);
@@ -47,11 +49,16 @@ public:
 
     // 按原始存储顺序返回某班学生，不改变成绩表顺序。
     std::vector<const Student *> studentsOfClass(const std::string &classId) const;
+    // 某班任课教师：任教班级包含该班的所有教师；班主任兜底计入。
+    std::vector<const Teacher *> teachersOfClass(const std::string &classId) const;
 
     // 检查主键唯一、外键存在、成绩区间与记录唯一性。
     bool validate(std::string &error) const;
 
 private:
+    // 保证“班主任一定在该教师的任教班级列表中”，用于修复旧数据。
+    void syncHeadTeacherClasses();
+
     IDataStore &store_;
     RepositoryData data_;
 };

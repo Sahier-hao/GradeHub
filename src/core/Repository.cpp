@@ -5,6 +5,7 @@
 
 #include "Repository.h"
 
+#include <map>
 #include <set>
 #include <sstream>
 
@@ -22,6 +23,7 @@ bool Repository::load(std::string &error)
         return false;
 
     data_ = temp;
+    syncHeadTeacherClasses();
     if (!validate(error))
     {
         data_ = RepositoryData();
@@ -32,9 +34,28 @@ bool Repository::load(std::string &error)
 
 bool Repository::save(std::string &error)
 {
+    syncHeadTeacherClasses();
     if (!validate(error))
         return false;
     return store_.save(data_, error);
+}
+
+void Repository::syncHeadTeacherClasses()
+{
+    for (size_t i = 0; i < data_.classes.size(); ++i)
+    {
+        const std::string &head = data_.classes[i].getHeadTeacherId();
+        if (head.empty())
+            continue;
+        for (size_t j = 0; j < data_.teachers.size(); ++j)
+        {
+            if (data_.teachers[j].getId() == head)
+            {
+                data_.teachers[j].addClassId(data_.classes[i].getId());
+                break;
+            }
+        }
+    }
 }
 
 const ClassGroup *Repository::findClass(const std::string &id) const
@@ -93,6 +114,14 @@ const Exam *Repository::findExam(const std::string &id) const
     return 0;
 }
 
+const Exam *Repository::findExamForSubject(const std::string &subjectId) const
+{
+    for (size_t i = 0; i < data_.exams.size(); ++i)
+        if (data_.exams[i].includesSubject(subjectId))
+            return &data_.exams[i];
+    return 0;
+}
+
 const Account *Repository::findAccount(const std::string &username) const
 {
     for (size_t i = 0; i < data_.accounts.size(); ++i)
@@ -144,6 +173,23 @@ std::vector<const Student *> Repository::studentsOfClass(const std::string &clas
     {
         if (data_.students[i].getClassId() == classId)
             out.push_back(&data_.students[i]);
+    }
+    return out;
+}
+
+std::vector<const Teacher *> Repository::teachersOfClass(const std::string &classId) const
+{
+    std::vector<const Teacher *> out;
+    const ClassGroup *cls = findClass(classId);
+    for (size_t i = 0; i < data_.teachers.size(); ++i)
+    {
+        const Teacher &teacher = data_.teachers[i];
+        bool teaches = teacher.teaches(classId);
+        if (!teaches && cls != 0 &&
+            cls->getHeadTeacherId() == teacher.getId())
+            teaches = true;
+        if (teaches)
+            out.push_back(&teacher);
     }
     return out;
 }
@@ -280,6 +326,7 @@ bool Repository::validate(std::string &error) const
         }
     }
 
+    std::map<std::string, std::string> subjectExam;
     for (size_t i = 0; i < data_.exams.size(); ++i)
     {
         const Exam &e = data_.exams[i];
@@ -309,6 +356,15 @@ bool Repository::validate(std::string &error) const
                 return false;
             }
             seen.insert(subjectId);
+            std::map<std::string, std::string>::const_iterator used =
+                subjectExam.find(subjectId);
+            if (used != subjectExam.end())
+            {
+                error = "课程 " + subjectId + " 只能属于一个学期，当前同时出现在 " +
+                        used->second + " 和 " + e.getId();
+                return false;
+            }
+            subjectExam[subjectId] = e.getId();
         }
     }
 

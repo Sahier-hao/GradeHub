@@ -55,6 +55,7 @@ struct SubjectStatistics
     int passCount;
     int failCount;
     double passRate;
+    double averageGpa; // 该科正常成绩按学分加权的平均绩点
 
     Distribution distribution;
     std::vector<std::string> absentStudents;
@@ -64,7 +65,37 @@ struct SubjectStatistics
         : fullMark(100), passMark(60), classStudentCount(0),
           participantCount(0), absentCount(0), missingCount(0),
           hasScores(false), average(0.0), highest(0.0), lowest(0.0), passCount(0),
-          failCount(0), passRate(0.0) {}
+          failCount(0), passRate(0.0), averageGpa(0.0) {}
+};
+
+// 学期整体统计：汇总该学期全部课程的正常成绩（成绩人次口径）。
+// 用于多班级横向对比的“全部课程”口径，避免逐科拼表时另写一套公式。
+struct SemesterStatistics
+{
+    std::string classId;
+    std::string className;
+    std::string examId;
+    std::string examName;
+    int classStudentCount;
+    int participantCount; // 至少有一门正常成绩的学生数
+    int normalCount;      // 正常成绩记录数（成绩人次）
+    int absentCount;      // 缺考记录数
+    int missingCount;     // 未录入记录数
+    bool hasScores;
+    double average;
+    double highest;
+    double lowest;
+    int passCount;
+    int failCount;
+    double passRate;
+    double averageGpa;
+    Distribution distribution;
+
+    SemesterStatistics()
+        : classStudentCount(0), participantCount(0), normalCount(0),
+          absentCount(0), missingCount(0), hasScores(false), average(0.0),
+          highest(0.0), lowest(0.0), passCount(0), failCount(0),
+          passRate(0.0), averageGpa(0.0) {}
 };
 
 class StatisticsService
@@ -75,6 +106,10 @@ public:
     Result compute(const SessionUser &user, const std::string &classId,
                    const std::string &examId, const std::string &subjectId,
                    SubjectStatistics &out) const;
+
+    Result computeSemester(const SessionUser &user, const std::string &classId,
+                           const std::string &examId,
+                           SemesterStatistics &out) const;
 
 private:
     const Repository &repo_;

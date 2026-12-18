@@ -41,12 +41,25 @@ protected:
 
     void printSessionHeader() const;
     bool handlePasswordChange() const;
+    // 教师批量处理入口：先选班级和课程，再选择按名单录入或文件导入。
+    bool handleCourseEntryChoice();
+    // 管理员文件批量导入入口：先选班级和课程，再生成模板或导入文件。
+    bool handleCourseImport();
+    // 已选定班级和课程后的两种批量方式。
+    bool runCourseBatchEntry(const std::string &classId,
+                             const std::string &subjectId);
+    bool runCourseImport(const std::string &classId,
+                         const std::string &subjectId);
     bool chooseClass(std::string &classId);
     bool chooseExam(std::string &examId);
+    bool chooseAcademicYear(std::string &academicYear);
     bool chooseAnySubject(std::string &subjectId);
-    bool chooseExamForSubject(const std::string &subjectId,
-                              const std::string &prompt,
-                              std::string &examId);
+    // 课程只属于一个学期：选定课程后直接确定学期。
+    bool resolveExamForSubject(const std::string &subjectId,
+                               std::string &examId);
+    // 只列出某学期开设的课程；allowAll 为 true 时选 0 返回空课程编号（全部课程）。
+    bool chooseSubjectForExam(const std::string &examId, bool allowAll,
+                              std::string &subjectId);
     bool resolveStudentInput(const std::vector<const Student *> &students,
                              const std::string &input,
                              std::string &studentId,
@@ -56,6 +69,9 @@ protected:
     void printRoster(const std::string &classId, const std::string &examId,
                      const std::string &subjectId) const;
     void printAvailableFilterHints() const;
+    // 多条件筛选的交互输入：班级/学期/课程/关键字/状态/分数段/排序。
+    bool collectScreenFilter(ScreenFilter &filter,
+                             std::vector<ScreenSortKey> &keys);
     void offerOpenHtmlReport(const std::string &path) const;
 
     SessionUser user_;

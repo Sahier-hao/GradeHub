@@ -196,8 +196,8 @@ std::string ReportService::lineChartSvg(const ClassTrend &classTrend,
 
     std::ostringstream svg;
     svg << "<svg viewBox=\"0 0 760 380\" role=\"img\" "
-        << "aria-label=\"成绩趋势折线图\" style=\"width:100%;height:auto\">\n";
-    svg << "<title>成绩趋势折线图</title>\n";
+        << "aria-label=\"学期平均分趋势折线图\" style=\"width:100%;height:auto\">\n";
+    svg << "<title>学期平均分趋势折线图</title>\n";
 
     const double left = 64.0;
     const double right = 720.0;
@@ -301,7 +301,7 @@ std::string ReportService::lineChartSvg(const ClassTrend &classTrend,
                                 : left + plotWidth * index /
                                       static_cast<double>(n - 1);
 
-            if (!p.hasRecord || p.status != ScoreStatus::Normal)
+            if (!p.hasAverage)
             {
                 if (hasSegmentPoint)
                 {
@@ -313,7 +313,7 @@ std::string ReportService::lineChartSvg(const ClassTrend &classTrend,
                 continue;
             }
 
-            double y = plotBottom - p.score / 100.0 * plotHeight;
+            double y = plotBottom - p.average / 100.0 * plotHeight;
             segment << reporthtml::coord(x) << "," << reporthtml::coord(y)
                     << " ";
             hasSegmentPoint = true;
@@ -335,8 +335,8 @@ std::string ReportService::lineChartSvg(const ClassTrend &classTrend,
                 << "\" r=\"5.5\" fill=\"#2f6fed\" stroke=\"#ffffff\" stroke-width=\"2\"/>\n"
                 << "<text x=\"" << reporthtml::coord(labelX) << "\" y=\""
                 << reporthtml::coord(y + 20) << "\" text-anchor=\"" << anchor
-                << "\" font-size=\"12\" fill=\"#1d4fb8\">" << p.score
-                << "</text>\n";
+                << "\" font-size=\"12\" fill=\"#1d4fb8\">"
+                << formatFixed(p.average, 1) << "</text>\n";
         }
         if (hasSegmentPoint)
             svg << "<polyline points=\"" << segment.str()
@@ -345,7 +345,7 @@ std::string ReportService::lineChartSvg(const ClassTrend &classTrend,
         svg << "<line x1=\"70\" y1=\"18\" x2=\"104\" y2=\"18\" stroke=\"#2f6fed\" "
             << "stroke-width=\"3\"/><text x=\"110\" y=\"22\" font-size=\"13\" "
             << "fill=\"#2a3a52\">"
-            << escapeHtml(studentTrend->studentName) << " 个人成绩</text>\n";
+            << escapeHtml(studentTrend->studentName) << " 个人平均分</text>\n";
     }
 
     svg << "<line x1=\"290\" y1=\"18\" x2=\"324\" y2=\"18\" stroke=\"#e8952e\" "

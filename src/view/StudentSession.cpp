@@ -19,10 +19,10 @@ std::string StudentSession::roleTitle() const
 void StudentSession::printMenu() const
 {
     std::cout << "【学业查询】\n";
-    std::cout << "  1. 查看成绩（按学期查看该学期课程、总分与平均分）\n";
+    std::cout << "  1. 查看成绩\n";
     std::cout << "  2. 查看个人成绩趋势\n";
     std::cout << "  3. 查看个人信息\n";
-    std::cout << "  4. 查看绩点与班级排名\n";
+    std::cout << "  4. 查看累计绩点与班级排名\n";
     std::cout << "【导出与账号】\n";
     std::cout << "  5. 导出个人成绩报表\n";
     std::cout << "  6. 查看个人登录记录\n";
@@ -54,13 +54,8 @@ bool StudentSession::handle(int choice)
 
     if (choice == 2)
     {
-        std::string subjectId;
-        if (!chooseAnySubject(subjectId))
-            return true;
-
         StudentTrend trend;
-        Result result = trends_.studentTrend(user_, user_.linkId, subjectId,
-                                             trend);
+        Result result = trends_.studentTrend(user_, user_.linkId, trend);
         if (!result.success)
         {
             std::cout << "查询失败：" << result.message << "\n";
@@ -100,12 +95,9 @@ bool StudentSession::handleProfile() const
 
 bool StudentSession::handleAcademic()
 {
-    std::string examId;
-    if (!chooseExam(examId))
-        return true;
-
+    // 绩点是累计口径：不选学期，按全部学期课程计算，明细带所属学期。
     AcademicOverview overview;
-    Result result = academics_.assessStudent(user_, examId, overview);
+    Result result = academics_.assessStudent(user_, overview);
     if (!result.success)
     {
         std::cout << "学业数据查询失败：" << result.message << "\n";

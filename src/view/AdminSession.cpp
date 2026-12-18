@@ -36,20 +36,20 @@ std::string AdminSession::roleTitle() const
 void AdminSession::printMenu() const
 {
     std::cout << "【账号管理】\n";
-    std::cout << "  1. 账号列表（全部 / 按角色）\n";
-    std::cout << "  2. 新建账号（单个 / 批量初始化）\n";
+    std::cout << "  1. 账号列表\n";
+    std::cout << "  2. 新建账号\n";
     std::cout << "  3. 重置账号密码\n";
-    std::cout << "  4. 启用 / 禁用账号（支持批量）\n";
-    std::cout << "  5. 删除账号（支持批量）\n";
+    std::cout << "  4. 启用 / 禁用账号\n";
+    std::cout << "  5. 删除账号\n";
     std::cout << "  6. 修改本人密码\n";
     std::cout << "【数据与备份】\n";
-    std::cout << "  8. 数据管理（班级 / 学生 / 课程 / 学期 / 教师 / 成绩）\n";
-    std::cout << " 10. 批量导入导出（成绩 TXT / 五类数据 TXT）\n";
-    std::cout << " 12. 数据备份与恢复\n";
+    std::cout << "  7. 数据管理\n";
+    std::cout << "  8. 批量导入导出\n";
+    std::cout << "  9. 数据备份与恢复\n";
     std::cout << "【统计、筛选与审计】\n";
-    std::cout << "  9. 多班级横向对比\n";
-    std::cout << " 11. 多条件组合筛选（多列排序）\n";
-    std::cout << "  7. 操作日志（检索 / 导出 / 清空）\n";
+    std::cout << " 10. 多班级横向对比\n";
+    std::cout << " 11. 多条件组合筛选\n";
+    std::cout << " 12. 操作日志\n";
     std::cout << "  0. 退出登录\n";
 }
 
@@ -70,17 +70,17 @@ bool AdminSession::handle(int choice)
     case 6:
         return handleChangeOwnPassword();
     case 7:
-        return handleLogs();
-    case 8:
         return handleDataAdmin();
-    case 9:
-        return handleCompare();
-    case 10:
+    case 8:
         return handleBatch();
+    case 9:
+        return handleBackups();
+    case 10:
+        return handleCompare();
     case 11:
         return handleScreen();
     case 12:
-        return handleBackups();
+        return handleLogs();
     default:
         std::cout << "无效选项。\n";
         return true;
@@ -510,18 +510,29 @@ bool AdminSession::handleClassData()
         if (action == 4)
         {
             std::cout << padRight("编号", 12) << padRight("名称", 16)
-                      << padRight("年级", 8) << "班主任\n";
+                      << padRight("年级", 8) << padRight("班主任", 10)
+                      << "任课教师\n";
             printRule('-');
             for (size_t i = 0; i < repo_.data().classes.size(); ++i)
             {
                 const ClassGroup &c = repo_.data().classes[i];
+                std::vector<const Teacher *> teachers =
+                    repo_.teachersOfClass(c.getId());
+                std::string teacherText;
+                for (size_t k = 0; k < teachers.size(); ++k)
+                {
+                    if (k > 0)
+                        teacherText += ",";
+                    teacherText += teachers[k]->getId();
+                }
                 std::cout << padRight(c.getId(), 12)
                           << padRight(c.getName(), 16)
                           << padRight(std::to_string(c.getGrade()), 8)
-                          << (c.getHeadTeacherId().empty()
-                                  ? "—"
-                                  : c.getHeadTeacherId())
-                          << "\n";
+                          << padRight(c.getHeadTeacherId().empty()
+                                          ? "—"
+                                          : c.getHeadTeacherId(),
+                                      10)
+                          << (teacherText.empty() ? "—" : teacherText) << "\n";
             }
             continue;
         }
@@ -637,7 +648,7 @@ bool AdminSession::handleStudentData()
             phone = current->getPhone();
             if (!readKeepText("姓名", name, name) ||
                 !readKeepText("性别", gender, gender) ||
-                !readKeepInt("年级", grade, grade) ||
+                !readKeepInt("入学年份", grade, grade) ||
                 !readKeepText("班级编号", classId, classId) ||
                 !readKeepText("联系电话", phone, phone))
                 return false;
@@ -648,7 +659,7 @@ bool AdminSession::handleStudentData()
                 return false;
             if (!readLine("性别: ", gender))
                 return false;
-            if (!readInt("年级: ", grade))
+            if (!readInt("入学年份: ", grade))
                 return false;
             if (!readLine("班级编号: ", classId))
                 return false;
@@ -876,6 +887,8 @@ bool AdminSession::handleTeacherData()
     while (true)
     {
         printHeader("教师数据管理");
+        std::cout << "提示：这里的“任教班级”只表示任课关系；"
+                     "班主任请在“班级数据管理”中设置。\n";
         int action = 0;
         std::cout << "  1. 新增教师\n  2. 修改教师\n  3. 删除教师\n"
                   << "  4. 查看教师列表\n  0. 返回上级\n";
@@ -963,7 +976,7 @@ bool AdminSession::handleScoreData()
     {
         printHeader("成绩数据管理");
         int action = 0;
-        std::cout << "  1. 连续录入 / 修正单科成绩\n"
+        std::cout << "  1. 连续录入 / 修改单科成绩\n"
                   << "  2. 删除单条成绩记录\n"
                   << "  3. 清空指定学生全部成绩（清理无效数据）\n"
                   << "  0. 返回上级\n";
@@ -999,7 +1012,7 @@ bool AdminSession::handleScoreData()
 
         std::string classId, examId, subjectId;
         if (!chooseClass(classId) || !chooseAnySubject(subjectId) ||
-            !chooseExamForSubject(subjectId, "选择学期", examId))
+            !resolveExamForSubject(subjectId, examId))
             continue;
 
         while (true)
@@ -1039,9 +1052,9 @@ bool AdminSession::handleScoreData()
 bool AdminSession::handleCompare()
 {
     std::string examId, subjectId;
-    if (!chooseAnySubject(subjectId))
+    if (!chooseExam(examId))
         return true;
-    if (!chooseExamForSubject(subjectId, "选择学期", examId))
+    if (!chooseSubjectForExam(examId, true, subjectId))
         return true;
 
     std::vector<ClassCompareRow> rows;
@@ -1053,36 +1066,18 @@ bool AdminSession::handleCompare()
         return true;
     }
 
-    std::cout << padRight("班级", 16) << padRight("人数", 6) << padRight("实考", 6)
-              << padRight("平均分", 10) << padRight("及格率", 10)
-              << padRight("优秀率", 10) << padRight("最高", 8) << "最低\n";
-    printRule('-');
-    for (size_t i = 0; i < rows.size(); ++i)
-    {
-        const ClassCompareRow &row = rows[i];
-        std::cout << padRight(row.className, 16)
-                  << padRight(std::to_string(row.studentCount), 6)
-                  << padRight(std::to_string(row.participantCount), 6)
-                  << padRight(row.hasScores ? formatFixed(row.average, 2) : "—",
-                              10)
-                  << padRight(row.hasScores ? formatFixed(row.passRate, 1) + "%"
-                                            : "—",
-                              10)
-                  << padRight(row.hasScores
-                                  ? formatFixed(row.excellentRate * 100, 1) + "%"
-                                  : "—",
-                              10)
-                  << padRight(row.hasScores ? formatFixed(row.highest, 0) : "—", 8)
-                  << (row.hasScores ? formatFixed(row.lowest, 0) : "—") << "\n";
-    }
-    std::cout << "共 " << rows.size() << " 个班级，按平均分降序。\n";
+    const Exam *exam = repo_.findExam(examId);
+    const Subject *subject =
+        subjectId.empty() ? 0 : repo_.findSubject(subjectId);
+    printClassCompare(rows, exam != 0 ? exam->getName() : examId,
+                      subject != 0 ? subject->getName() : "");
     return true;
 }
 
 bool AdminSession::handleBatch()
 {
     int action = 0;
-    std::cout << "  1. 批量导入成绩（TXT）\n";
+    std::cout << "  1. 从文件批量导入成绩（TXT）\n";
     std::cout << "  2. 批量导出五类数据（TXT）\n";
     std::cout << "  0. 返回\n";
     if (!readIntInRange("请选择操作: ", 0, 2, action))
@@ -1095,21 +1090,7 @@ bool AdminSession::handleBatch()
 
     if (action == 1)
     {
-        std::string path, defaultExam;
-        if (!readLine("导入文件路径: ", path))
-            return true;
-        if (!readLine("默认学期编号（3 列文件必填，4/5 列可留空）: ", defaultExam))
-            return true;
-        int count = 0;
-        std::string report;
-        Result result = importer_.importScores(user_, trimText(path),
-                                               trimText(defaultExam), count,
-                                               report);
-        if (result.success)
-            std::cout << report << "\n";
-        else
-            std::cout << "导入失败：" << result.message << "\n";
-        return true;
+        return handleCourseImport();
     }
 
     std::string examId;
@@ -1131,73 +1112,9 @@ bool AdminSession::handleBatch()
 bool AdminSession::handleScreen()
 {
     ScreenFilter filter;
-    std::string input;
-
-    printAvailableFilterHints();
-    if (!readLine("班级编号（空=全部）: ", input))
-        return true;
-    if (!trimText(input).empty())
-        filter.classIds.push_back(trimText(input));
-    if (!readLine("课程编号（空=全部）: ", input))
-        return true;
-    if (!trimText(input).empty())
-        filter.subjectIds.push_back(trimText(input));
-    if (!readLine("学期编号（空=全部）: ", input))
-        return true;
-    filter.examId = trimText(input);
-    if (!readLine("关键字（学号/姓名，空=不限）: ", input))
-        return true;
-    filter.keyword = trimText(input);
-    if (!readLine("状态 normal/absent/missing（空=全部）: ", input))
-        return true;
-    filter.status = toLowerAscii(trimText(input));
-    if (!readLine("最低分（空=0）: ", input))
-        return true;
-    if (!trimText(input).empty())
-    {
-        std::istringstream iss(trimText(input));
-        iss >> filter.minScore;
-    }
-    if (!readLine("最高分（空=100）: ", input))
-        return true;
-    if (!trimText(input).empty())
-    {
-        std::istringstream iss(trimText(input));
-        iss >> filter.maxScore;
-    }
-    if (!readLine("排序字段 1学号 2姓名 3班级 4课程 5分数 6学期，可逗号多列（空=默认）: ",
-                  input))
-        return true;
-
-    std::vector<int> fields;
-    std::string fieldText = trimText(input);
-    if (!fieldText.empty())
-    {
-        std::istringstream iss(fieldText);
-        std::string piece;
-        while (std::getline(iss, piece, ','))
-        {
-            std::istringstream one(trimText(piece));
-            int field = 0;
-            if (one >> field && field >= 1 && field <= 6)
-                fields.push_back(field);
-            else
-            {
-                std::cout << "排序字段非法（应为 1-6）：" << piece << "\n";
-                return true;
-            }
-        }
-    }
-
     std::vector<ScreenSortKey> keys;
-    if (!fields.empty())
-    {
-        int direction = 0;
-        if (!readIntInRange("方向 1 升序 / 2 降序: ", 1, 2, direction))
-            return true;
-        for (size_t i = 0; i < fields.size(); ++i)
-            keys.push_back(ScreenSortKey(fields[i], direction == 1));
-    }
+    if (!collectScreenFilter(filter, keys))
+        return true;
 
     std::vector<ScreenRow> rows;
     Result result = screen_.screen(user_, filter, keys, rows);
@@ -1224,6 +1141,7 @@ bool AdminSession::handleScreen()
                   << "\n";
     }
     std::cout << "共 " << rows.size() << " 条。\n";
+    printScreenSummary(ScreenService::summarize(rows));
     if (keys.empty())
     {
         std::cout << "排序：默认（班级 → 学号 → 学期 → 课程）\n";

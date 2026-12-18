@@ -39,6 +39,7 @@ std::string scoreStatusToToken(ScoreStatus status); // normal / absent
 bool scoreStatusFromToken(const std::string &token, ScoreStatus &out);
 
 // ---------- 学生 ----------
+// grade_ 表示入学年份（如 2026），与班级的年级归属保持一致。
 class Student
 {
 public:
@@ -148,6 +149,8 @@ public:
     const std::vector<std::string> &getClassIds() const { return classIds_; }
 
     bool teaches(const std::string &classId) const;
+    // 加入一个任教班级；已存在时返回 false，不产生重复。
+    bool addClassId(const std::string &classId);
 
 private:
     std::string id_;

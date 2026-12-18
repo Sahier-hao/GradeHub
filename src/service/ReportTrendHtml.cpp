@@ -1,7 +1,7 @@
 // ============================================================
 //  ReportTrendHtml.cpp
-//  说明：趋势与进步榜 HTML。折线由 ReportCharts.cpp 的 lineChartSvg 绘制，
-//        本文件只负责卡片、明细表和进步榜排版。
+//  说明：趋势与进步榜 HTML。趋势按“学期整体”而非单科展示，
+//        折线由 ReportCharts.cpp 的 lineChartSvg 绘制。
 // ============================================================
 
 #include "ReportService.h"
@@ -19,27 +19,26 @@ std::string ReportService::buildTrendHtml(const ClassTrend &classTrend,
                                           const ProgressBoard *progress) const
 {
     std::ostringstream html;
-    html << reporthtml::pageHead("成绩趋势与进步榜 · " + classTrend.className +
-                                 " · " + classTrend.subjectName);
+    html << reporthtml::pageHead("成绩趋势与进步榜 · " + classTrend.className);
 
     html << "<div class=\"eyebrow\">TREND &amp; PROGRESS</div>\n"
          << "<h1>成绩趋势与进步榜</h1>\n"
-         << "<p class=\"sub\">" << escapeHtml(classTrend.className) << " · "
-         << escapeHtml(classTrend.subjectName);
+         << "<p class=\"sub\">" << escapeHtml(classTrend.className);
     if (studentTrend != 0)
         html << " · " << escapeHtml(studentTrend->studentName);
     html << "</p>\n<p class=\"meta\">生成时间："
-         << escapeHtml(reporthtml::nowReadable()) << " ｜ 科目："
-         << escapeHtml(classTrend.subjectName)
-         << " ｜ 数据来源：文本数据仓库</p>\n";
+         << escapeHtml(reporthtml::nowReadable())
+         << " ｜ 口径：按学期整体统计 ｜ 数据来源：文本数据仓库</p>\n";
 
     double latestClass = 0.0;
+    double latestClassGpa = 0.0;
     bool hasClass = false;
     for (size_t i = 0; i < classTrend.points.size(); ++i)
     {
-        if (classTrend.points[i].hasClassAverage)
+        if (classTrend.points[i].hasAverage)
         {
-            latestClass = classTrend.points[i].classAverage;
+            latestClass = classTrend.points[i].average;
+            latestClassGpa = classTrend.points[i].gpa;
             hasClass = true;
         }
     }
@@ -49,32 +48,23 @@ std::string ReportService::buildTrendHtml(const ClassTrend &classTrend,
     if (studentTrend != 0)
     {
         bool hasFirst = false;
-        int firstScore = 0;
-        int lastScore = 0;
+        double firstAverage = 0.0;
+        double lastAverage = 0.0;
         for (size_t i = 0; i < studentTrend->points.size(); ++i)
         {
             const TrendPoint &p = studentTrend->points[i];
-            if (p.hasRecord && p.status == ScoreStatus::Normal)
+            if (!p.hasAverage)
+                continue;
+            if (!hasFirst)
             {
-                if (!hasFirst)
-                {
-                    firstScore = p.score;
-                    hasFirst = true;
-                }
-                lastScore = p.score;
-                latestStudent = reporthtml::intText(p.score);
+                firstAverage = p.average;
+                hasFirst = true;
             }
-            else if (p.hasRecord && p.status == ScoreStatus::Absent)
-            {
-                latestStudent = "缺考";
-            }
-            else if (!p.hasRecord)
-            {
-                latestStudent = "未录入";
-            }
+            lastAverage = p.average;
+            latestStudent = formatFixed(p.average, 2);
         }
         if (hasFirst)
-            progressText = reporthtml::signedText(lastScore - firstScore) + " 分";
+            progressText = formatFixed(lastAverage - firstAverage, 2) + " 分";
     }
 
     html << "<div class=\"grid\">\n"
@@ -84,22 +74,25 @@ std::string ReportService::buildTrendHtml(const ClassTrend &classTrend,
                 "次")
          << reporthtml::card("班级最新平均",
                              hasClass ? formatFixed(latestClass, 2) : "—")
-         << reporthtml::card("学生最新成绩", latestStudent)
+         << reporthtml::card("班级最新平均绩点",
+                             hasClass ? formatFixed(latestClassGpa, 2) : "—")
+         << reporthtml::card("学生最新平均", latestStudent)
          << reporthtml::card("首末变化", progressText) << "</div>\n";
 
     html << "<section class=\"card\" style=\"margin-bottom:16px\">"
-         << "<h2>成绩趋势</h2>" << lineChartSvg(classTrend, studentTrend)
+         << "<h2>学期平均分趋势</h2>" << lineChartSvg(classTrend, studentTrend)
          << "</section>\n";
 
     html << "<section class=\"card\"><h2>趋势明细</h2>\n"
-         << "<table><thead><tr><th>学期</th><th>日期</th><th>学生成绩</th>"
-         << "<th>状态</th><th>班级平均</th><th>实考人数</th></tr></thead><tbody>\n";
+         << "<table><thead><tr><th>学期</th><th>日期</th><th>课程数</th>"
+         << "<th>学生平均分</th><th>学生绩点</th><th>班级平均分</th>"
+         << "<th>班级平均绩点</th><th>实考人数</th></tr></thead><tbody>\n";
 
     for (size_t i = 0; i < classTrend.points.size(); ++i)
     {
         const TrendPoint &p = classTrend.points[i];
-        std::string studentScore = "—";
-        std::string status = "—";
+        std::string studentAverage = "—";
+        std::string studentGpa = "—";
         if (studentTrend != 0)
         {
             for (size_t k = 0; k < studentTrend->points.size(); ++k)
@@ -107,27 +100,20 @@ std::string ReportService::buildTrendHtml(const ClassTrend &classTrend,
                 const TrendPoint &sp = studentTrend->points[k];
                 if (sp.examId != p.examId)
                     continue;
-                if (!sp.hasRecord)
+                if (sp.hasAverage)
                 {
-                    status = "<span class=\"badge missing\">未录入</span>";
-                }
-                else if (sp.status == ScoreStatus::Absent)
-                {
-                    status = "<span class=\"badge absent\">缺考</span>";
-                }
-                else
-                {
-                    studentScore = reporthtml::intText(sp.score);
-                    status = "<span class=\"badge pass\">正常</span>";
+                    studentAverage = formatFixed(sp.average, 2);
+                    studentGpa = formatFixed(sp.gpa, 2);
                 }
                 break;
             }
         }
 
         html << "<tr><td>" << escapeHtml(p.examName) << "</td><td>"
-             << escapeHtml(p.examDate) << "</td><td>" << studentScore
-             << "</td><td>" << status << "</td><td>"
-             << (p.hasClassAverage ? formatFixed(p.classAverage, 2) : "—")
+             << escapeHtml(p.examDate) << "</td><td>" << p.courseCount
+             << "</td><td>" << studentAverage << "</td><td>" << studentGpa
+             << "</td><td>" << (p.hasAverage ? formatFixed(p.average, 2) : "—")
+             << "</td><td>" << (p.hasAverage ? formatFixed(p.gpa, 2) : "—")
              << "</td><td>" << p.participantCount << "</td></tr>\n";
     }
     html << "</tbody></table></section>\n";
@@ -137,18 +123,22 @@ std::string ReportService::buildTrendHtml(const ClassTrend &classTrend,
         html << "<section class=\"card\" style=\"margin-top:16px\"><h2>进步榜："
              << escapeHtml(progress->previousExamName) << " → "
              << escapeHtml(progress->currentExamName) << "</h2>\n"
-             << "<p class=\"meta\">同一班级、同一科目；只比较两次学期均有正常成绩的学生。"
+             << "<p class=\"meta\">按学期整体平均分比较；只比较两个学期课程成绩齐全的学生。"
              << "</p>\n<table><thead><tr><th>名次</th><th>学号</th><th>姓名</th>"
-             << "<th>前一次</th><th>后一次</th><th>差值</th></tr></thead><tbody>\n";
+             << "<th>前一次平均</th><th>后一次平均</th><th>平均分变化</th>"
+             << "<th>前一次绩点</th><th>后一次绩点</th></tr></thead><tbody>\n";
         for (size_t i = 0; i < progress->rows.size(); ++i)
         {
             const ProgressRow &row = progress->rows[i];
             html << "<tr><td>" << row.rank << "</td><td>"
                  << escapeHtml(row.studentId) << "</td><td>"
                  << escapeHtml(row.studentName) << "</td><td>"
-                 << row.previousScore << "</td><td>" << row.currentScore
-                 << "</td><td>" << reporthtml::signedText(row.delta)
-                 << "</td></tr>\n";
+                 << formatFixed(row.previousAverage, 2) << "</td><td>"
+                 << formatFixed(row.currentAverage, 2) << "</td><td>"
+                 << (row.delta >= 0.0 ? "+" : "") << formatFixed(row.delta, 2)
+                 << "</td><td>"
+                 << formatFixed(row.previousGpa, 2) << "</td><td>"
+                 << formatFixed(row.currentGpa, 2) << "</td></tr>\n";
         }
         html << "</tbody></table></section>\n";
 
@@ -162,10 +152,11 @@ std::string ReportService::buildTrendHtml(const ClassTrend &classTrend,
         }
     }
 
-    html << "<div class=\"note\"><strong>口径说明：</strong>个人趋势与班级趋势均使用"
-         << "同一科目、同一及格线的正常成绩；班级平均分的分母为该次学期该科的实考人数。"
-         << "进步榜差值 = 后一次成绩 - 前一次成绩，按差值降序，同分同名次。"
-         << "缺考与未录入不参与平均值和进步榜，单独标记。</div>\n";
+    html << "<div class=\"note\"><strong>口径说明：</strong>个人趋势与班级趋势均按"
+         << "学期整体计算：平均分为该学期全部正常成绩的算术平均，绩点为正常成绩"
+         << "按学分加权（Σ学分×绩点 / Σ学分）；班级平均按班级全部正常成绩记录统计。"
+         << "进步榜比较学生在两个学期的学期平均分，要求两学期所有课程均有正常成绩。"
+         << "缺考与未录入不计入平均分和绩点，单独标记。</div>\n";
 
     html << reporthtml::pageFoot();
     return html.str();

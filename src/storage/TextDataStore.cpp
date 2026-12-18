@@ -229,7 +229,7 @@ bool TextDataStore::loadStudents(RepositoryData &data, std::string &error) const
         {
             std::ostringstream oss;
             oss << "students.txt 第 " << (i + 1)
-                << " 行字段不足（需要 学号/姓名/性别/年级/班级/电话）";
+                << " 行字段不足（需要 学号/姓名/性别/入学年份/班级/电话）";
             error = oss.str();
             return false;
         }
@@ -237,7 +237,7 @@ bool TextDataStore::loadStudents(RepositoryData &data, std::string &error) const
         if (!parseInt(f[3], grade))
         {
             std::ostringstream oss;
-            oss << "students.txt 第 " << (i + 1) << " 行年级不是整数";
+            oss << "students.txt 第 " << (i + 1) << " 行入学年份不是整数";
             error = oss.str();
             return false;
         }
