@@ -428,6 +428,11 @@ Result ImportService::previewCourseScores(const SessionUser &actor,
             }
             else
             {
+                int misplacedScore = 0;
+                if (parseScore(status, misplacedScore))
+                    return Result::fail(lineError(
+                        lineNo,
+                        "分数请填在“分数”列（原“请填分数”处），状态列不能填分数"));
                 return Result::fail(
                     lineError(lineNo, "状态非法（应为 normal/absent）"));
             }
@@ -569,10 +574,10 @@ Result ImportService::writeCourseImportTemplate(const SessionUser &actor,
             << "：" << current << "\n";
     }
 
-    oss << "学号,姓名,分数,状态\n";
+    oss << "学号\t姓名\t分数\t状态\n";
     for (size_t i = 0; i < students.size(); ++i)
-        oss << students[i]->getId() << ',' << students[i]->getName()
-            << ",请填分数,可留空\n";
+        oss << students[i]->getId() << '\t' << students[i]->getName()
+            << "\t请填分数\t可留空\n";
 
     std::string error;
     if (!fileio::writeFile(path, ensureUtf8Bom(oss.str()), error))

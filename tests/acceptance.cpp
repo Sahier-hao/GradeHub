@@ -1984,18 +1984,18 @@ int main()
             importTeacher, "C2602", "S_MATH", templateFile);
         std::string templateText = readText(templateFile);
         check(templateResult.success &&
-                  contains(templateText, "学号,姓名,分数,状态") &&
+                  contains(templateText, "学号\t姓名\t分数\t状态") &&
                   contains(templateText, "当前成绩参考") &&
                   contains(templateText, "学生壬") &&
                   contains(templateText, "未录入") &&
-                  contains(templateText, "20260013,学生辛,请填分数,可留空"),
+                  contains(templateText, "20260013\t学生辛\t请填分数\t可留空"),
               "按课程导入模板标明分数填写位置，当前成绩放在注释中参考");
 
         const std::string placeholderFile = root + "/course-import-placeholder.txt";
         fileio::writeFile(placeholderFile,
-                          "学号,姓名,分数,状态\n"
-                          "20260013,学生辛,请填分数,可留空\n"
-                          "20260014,学生壬,88,可留空\n",
+                          "学号\t姓名\t分数\t状态\n"
+                          "20260013\t学生辛\t请填分数\t可留空\n"
+                          "20260014\t学生壬\t88\t可留空\n",
                           error);
         std::vector<CourseImportRow> placeholderRows;
         Result placeholderPreview = courseImporter.previewCourseScores(
@@ -2004,6 +2004,18 @@ int main()
                   placeholderRows[0].studentId == "20260014" &&
                   placeholderRows[0].score == 88,
               "模板占位符不当作成绩，未填写的行自动跳过");
+
+        const std::string misplacedFile = root + "/course-import-misplaced.txt";
+        fileio::writeFile(misplacedFile,
+                          "学号\t姓名\t分数\t状态\n"
+                          "20260013\t学生辛\t请填分数\t71\n",
+                          error);
+        std::vector<CourseImportRow> misplacedRows;
+        Result misplacedPreview = courseImporter.previewCourseScores(
+            importTeacher, "C2602", "S_MATH", misplacedFile, misplacedRows);
+        check(!misplacedPreview.success &&
+                  contains(misplacedPreview.message, "状态列不能填分数"),
+              "分数误填到状态列时给出明确提示");
 
         const std::string reorderFile = root + "/course-import-reordered.txt";
         fileio::writeFile(reorderFile,
