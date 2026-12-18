@@ -243,6 +243,75 @@ bool UserSession::chooseAnySubject(std::string &subjectId)
     return true;
 }
 
+bool UserSession::chooseSubjectForExam(const std::string &examId, bool allowAll,
+                                       std::string &subjectId)
+{
+    const Exam *exam = repo_.findExam(examId);
+    if (exam == 0)
+    {
+        std::cout << "学期不存在。\n";
+        return false;
+    }
+
+    std::vector<const Subject *> subjects;
+    const std::vector<std::string> &subjectIds = exam->getSubjectIds();
+    for (size_t i = 0; i < subjectIds.size(); ++i)
+    {
+        const Subject *subject = repo_.findSubject(subjectIds[i]);
+        if (subject != 0)
+            subjects.push_back(subject);
+    }
+    if (subjects.empty())
+    {
+        std::cout << "该学期没有开设课程。\n";
+        return false;
+    }
+
+    int defaultChoice = -1;
+    std::string defaultLabel;
+    std::cout << "\n可选课程：\n";
+    for (size_t i = 0; i < subjects.size(); ++i)
+    {
+        std::cout << "  " << (i + 1) << ". " << subjects[i]->getName()
+                  << "（及格线 " << subjects[i]->getPassMark() << "）";
+        if (subjects[i]->getId() == lastSubjectId_)
+        {
+            defaultChoice = static_cast<int>(i + 1);
+            defaultLabel = subjects[i]->getName();
+            std::cout << " [上次]";
+        }
+        std::cout << "\n";
+    }
+    std::cout << (allowAll ? "  0. 全部课程\n" : "  0. 返回\n");
+
+    std::string prompt;
+    if (defaultChoice > 0)
+        prompt = allowAll
+                     ? "请选择课程（回车沿用：" + defaultLabel +
+                           "，0 全部课程）: "
+                     : "请选择课程（回车沿用：" + defaultLabel + "，0 返回）: ";
+    else
+        prompt = allowAll ? "请选择课程（0 全部课程）: "
+                          : "请选择课程（0 返回）: ";
+    int choice = 0;
+    if (!readChoiceOrDefault(prompt, 0, static_cast<int>(subjects.size()),
+                             defaultChoice, choice))
+        return false;
+    if (choice == 0)
+    {
+        if (allowAll)
+        {
+            subjectId.clear();
+            return true;
+        }
+        skipNextPause_ = true;
+        return false;
+    }
+    subjectId = subjects[static_cast<size_t>(choice - 1)]->getId();
+    lastSubjectId_ = subjectId;
+    return true;
+}
+
 bool UserSession::chooseExamForSubject(const std::string &subjectId,
                                        const std::string &prompt,
                                        std::string &examId)

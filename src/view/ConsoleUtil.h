@@ -11,9 +11,11 @@
 #include <vector>
 
 #include "../service/AcademicService.h"
+#include "../service/CompareService.h"
 #include "../service/GradeService.h"
 #include "../service/LoginHistoryService.h"
 #include "../service/RankingService.h"
+#include "../service/ScreenService.h"
 #include "../service/StatisticsService.h"
 #include "../service/TrendService.h"
 
@@ -49,7 +51,12 @@ void printStudentProfile(const Student &student, const ClassGroup &cls);
 void printStudentList(const std::vector<const Student *> &students,
                       const std::string &title);
 void printAcademicOverview(const AcademicOverview &overview);
-void printAssessmentBoard(const AssessmentBoard &board);
+void printWarningBoard(const WarningBoard &board);
+void printScholarshipBoard(const ScholarshipBoard &board);
+void printScreenSummary(const ScreenSummary &summary);
+void printClassCompare(const std::vector<ClassCompareRow> &rows,
+                       const std::string &examName,
+                       const std::string &subjectName);
 void printLoginHistory(const std::vector<LoginHistoryEntry> &entries);
 
 } // namespace gradehub

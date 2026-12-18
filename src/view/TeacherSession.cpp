@@ -30,9 +30,10 @@ void TeacherSession::printMenu() const
     std::cout << "  3. 班级统计（平均、最高、最低、及格率、五档分布）\n";
     std::cout << "  4. 生成可视化报表（饼图 + 分数段柱状图）\n";
     std::cout << "  5. 趋势与进步榜（个人 / 班级 / 两个学期对比）\n";
-    std::cout << "  9. 学业预警与奖学金建议\n";
+    std::cout << "  9. 学业预警（按学期）\n";
     std::cout << " 12. 多条件组合筛选（多列排序）\n";
     std::cout << " 13. 任教班级横向对比\n";
+    std::cout << " 14. 奖学金评定（按学年）\n";
     std::cout << "【班级与账号】\n";
     std::cout << "  7. 学生信息查询 / 检索 / 编辑\n";
     std::cout << "  8. 批量导出班级数据\n";
@@ -61,7 +62,7 @@ bool TeacherSession::handle(int choice)
     case 8:
         return handleExports();
     case 9:
-        return handleAssessments();
+        return handleWarning();
     case 10:
         return handlePasswordChange();
     case 11:
@@ -70,6 +71,8 @@ bool TeacherSession::handle(int choice)
         return handleScreen();
     case 13:
         return handleCompare();
+    case 14:
+        return handleScholarship();
     default:
         std::cout << "无效选项。\n";
         return true;
@@ -304,18 +307,14 @@ bool TeacherSession::handleReport()
 
 bool TeacherSession::handleTrends()
 {
-    std::string classId, subjectId;
+    std::string classId;
     if (!chooseClass(classId))
-        return true;
-    if (!chooseAnySubject(subjectId))
         return true;
 
     while (true)
     {
-        printHeader("趋势与进步榜");
-        std::cout << "班级：" << repo_.findClass(classId)->getName()
-                  << "    课程："
-                  << repo_.findSubject(subjectId)->getName() << "\n";
+        printHeader("趋势与进步榜（按学期整体）");
+        std::cout << "班级：" << repo_.findClass(classId)->getName() << "\n";
         std::cout << "  1. 个人趋势\n";
         std::cout << "  2. 班级趋势\n";
         std::cout << "  3. 进步榜（两个学期对比）\n";
@@ -337,8 +336,7 @@ bool TeacherSession::handleTrends()
             if (!chooseStudent(classId, studentId))
                 continue;
             StudentTrend trend;
-            Result result = trends_.studentTrend(user_, studentId, subjectId,
-                                                 trend);
+            Result result = trends_.studentTrend(user_, studentId, trend);
             if (!result.success)
                 std::cout << "查询失败：" << result.message << "\n";
             else
@@ -347,8 +345,7 @@ bool TeacherSession::handleTrends()
         else if (choice == 2)
         {
             ClassTrend trend;
-            Result result = trends_.classTrend(user_, classId, subjectId,
-                                               trend);
+            Result result = trends_.classTrend(user_, classId, trend);
             if (!result.success)
                 std::cout << "查询失败：" << result.message << "\n";
             else
@@ -357,15 +354,13 @@ bool TeacherSession::handleTrends()
         else if (choice == 3)
         {
             std::string previousExamId, currentExamId;
-            if (!chooseExamForSubject(subjectId, "选择前一个学期",
-                                      previousExamId))
+            if (!chooseExam(previousExamId))
                 continue;
-            if (!chooseExamForSubject(subjectId, "选择后一个学期",
-                                      currentExamId))
+            if (!chooseExam(currentExamId))
                 continue;
 
             ProgressBoard board;
-            Result result = trends_.progressBoard(user_, classId, subjectId,
+            Result result = trends_.progressBoard(user_, classId,
                                                   previousExamId, currentExamId,
                                                   board);
             if (!result.success)
@@ -394,8 +389,8 @@ bool TeacherSession::handleTrends()
             }
 
             std::string path;
-            Result result = reports_.generateTrend(user_, classId, subjectId,
-                                                   studentId, path);
+            Result result =
+                reports_.generateTrend(user_, classId, studentId, path);
             if (!result.success)
             {
                 std::cout << "报表生成失败：" << result.message << "\n";
@@ -638,7 +633,7 @@ bool TeacherSession::handleExports()
     return true;
 }
 
-bool TeacherSession::handleAssessments()
+bool TeacherSession::handleWarning()
 {
     std::string classId, examId;
     if (!chooseClass(classId))
@@ -646,14 +641,34 @@ bool TeacherSession::handleAssessments()
     if (!chooseExam(examId))
         return true;
 
-    AssessmentBoard board;
-    Result result = academics_.assessClass(user_, classId, examId, board);
+    WarningBoard board;
+    Result result = academics_.assessWarning(user_, classId, examId, board);
     if (!result.success)
     {
-        std::cout << "学业评定失败：" << result.message << "\n";
+        std::cout << "学业预警失败：" << result.message << "\n";
         return true;
     }
-    printAssessmentBoard(board);
+    printWarningBoard(board);
+    return true;
+}
+
+bool TeacherSession::handleScholarship()
+{
+    std::string classId, examId;
+    if (!chooseClass(classId))
+        return true;
+    if (!chooseExam(examId))
+        return true;
+
+    ScholarshipBoard board;
+    Result result =
+        academics_.assessScholarship(user_, classId, examId, board);
+    if (!result.success)
+    {
+        std::cout << "奖学金评定失败：" << result.message << "\n";
+        return true;
+    }
+    printScholarshipBoard(board);
     return true;
 }
 
@@ -696,7 +711,7 @@ bool TeacherSession::handleScreen()
     if (!readLine("关键字（学号/姓名，空=不限）: ", input))
         return true;
     filter.keyword = trimText(input);
-    if (!readLine("状态 normal/absent/missing（空=全部）: ", input))
+    if (!readLine("状态 normal/absent/missing/failed/passed（空=全部）: ", input))
         return true;
     filter.status = toLowerAscii(trimText(input));
     if (!readLine("最低分（空=0）: ", input))
@@ -772,6 +787,7 @@ bool TeacherSession::handleScreen()
                   << "\n";
     }
     std::cout << "共 " << rows.size() << " 条。\n";
+    printScreenSummary(ScreenService::summarize(rows));
     if (rows.empty())
         return true;
 
@@ -798,9 +814,9 @@ bool TeacherSession::handleScreen()
 bool TeacherSession::handleCompare()
 {
     std::string examId, subjectId;
-    if (!chooseAnySubject(subjectId))
+    if (!chooseExam(examId))
         return true;
-    if (!chooseExamForSubject(subjectId, "选择学期", examId))
+    if (!chooseSubjectForExam(examId, true, subjectId))
         return true;
 
     const Teacher *teacher = repo_.findTeacher(user_.linkId);
@@ -819,29 +835,11 @@ bool TeacherSession::handleCompare()
         return true;
     }
 
-    std::cout << padRight("班级", 16) << padRight("人数", 6) << padRight("实考", 6)
-              << padRight("平均分", 10) << padRight("及格率", 10)
-              << padRight("优秀率", 10) << padRight("最高", 8) << "最低\n";
-    printRule('-');
-    for (size_t i = 0; i < rows.size(); ++i)
-    {
-        const ClassCompareRow &row = rows[i];
-        std::cout << padRight(row.className, 16)
-                  << padRight(std::to_string(row.studentCount), 6)
-                  << padRight(std::to_string(row.participantCount), 6)
-                  << padRight(row.hasScores ? formatFixed(row.average, 2) : "—",
-                              10)
-                  << padRight(row.hasScores ? formatFixed(row.passRate, 1) + "%"
-                                            : "—",
-                              10)
-                  << padRight(row.hasScores
-                                  ? formatFixed(row.excellentRate * 100, 1) + "%"
-                                  : "—",
-                              10)
-                  << padRight(row.hasScores ? formatFixed(row.highest, 0) : "—", 8)
-                  << (row.hasScores ? formatFixed(row.lowest, 0) : "—") << "\n";
-    }
-    std::cout << "共 " << rows.size() << " 个任教班级，按平均分降序。\n";
+    const Exam *exam = repo_.findExam(examId);
+    const Subject *subject =
+        subjectId.empty() ? 0 : repo_.findSubject(subjectId);
+    printClassCompare(rows, exam != 0 ? exam->getName() : examId,
+                      subject != 0 ? subject->getName() : "");
     return true;
 }
 

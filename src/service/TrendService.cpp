@@ -1,12 +1,13 @@
 // ============================================================
 //  TrendService.cpp
+//  说明：趋势按学期整体聚合，不按单门课程跨学期比较。
 // ============================================================
 
 #include "TrendService.h"
 
 #include <algorithm>
-#include <sstream>
 
+#include "AcademicService.h"
 #include "AccessGuard.h"
 
 namespace gradehub
@@ -36,30 +37,124 @@ std::vector<Exam> TrendService::sortedExams() const
     return exams;
 }
 
-double TrendService::averageFor(const std::string &classId,
-                                const std::string &examId,
-                                const std::string &subjectId,
-                                int &participants) const
+TrendService::SemesterSummary TrendService::summarizeStudent(
+    const std::string &studentId, const Exam &exam) const
 {
-    participants = 0;
-    int sum = 0;
-    std::vector<const Student *> students = repo_.studentsOfClass(classId);
-    for (size_t i = 0; i < students.size(); ++i)
+    SemesterSummary summary;
+    const std::vector<std::string> &subjectIds = exam.getSubjectIds();
+
+    double scoreSum = 0.0;
+    double pointSum = 0.0;
+    double creditSum = 0.0;
+    for (size_t i = 0; i < subjectIds.size(); ++i)
     {
-        const ScoreRecord *record = repo_.findScore(students[i]->getId(), examId,
-                                                    subjectId);
-        if (record != 0 && record->isNormal())
+        const Subject *subject = repo_.findSubject(subjectIds[i]);
+        if (subject == 0)
+            continue;
+        ++summary.courseCount;
+
+        const ScoreRecord *record =
+            repo_.findScore(studentId, exam.getId(), subjectIds[i]);
+        if (record == 0)
         {
-            ++participants;
-            sum += record->getScore();
+            ++summary.missingCount;
+            continue;
         }
+        if (!record->isNormal())
+        {
+            ++summary.absentCount;
+            continue;
+        }
+
+        ++summary.normalCount;
+        scoreSum += record->getScore();
+        pointSum += AcademicService::scoreToGradePoint(
+                        record->getScore(), subject->getFullMark(),
+                        subject->getPassMark()) *
+                    subject->getCredit();
+        creditSum += subject->getCredit();
     }
-    return participants > 0 ? static_cast<double>(sum) / participants : 0.0;
+
+    summary.hasAverage = summary.normalCount > 0;
+    summary.average = summary.hasAverage
+                          ? scoreSum / static_cast<double>(summary.normalCount)
+                          : 0.0;
+    summary.gpa = creditSum > 0.0 ? pointSum / creditSum : 0.0;
+    summary.participantCount = summary.hasAverage ? 1 : 0;
+    return summary;
+}
+
+TrendService::SemesterSummary TrendService::summarizeClass(
+    const std::string &classId, const Exam &exam) const
+{
+    SemesterSummary summary;
+    const std::vector<std::string> &subjectIds = exam.getSubjectIds();
+    std::vector<const Student *> students = repo_.studentsOfClass(classId);
+
+    double scoreSum = 0.0;
+    double pointSum = 0.0;
+    double creditSum = 0.0;
+    int passCount = 0;
+
+    for (size_t i = 0; i < subjectIds.size(); ++i)
+    {
+        if (repo_.findSubject(subjectIds[i]) != 0)
+            ++summary.courseCount;
+    }
+
+    for (size_t s = 0; s < students.size(); ++s)
+    {
+        const Student *student = students[s];
+        bool hasNormal = false;
+        for (size_t i = 0; i < subjectIds.size(); ++i)
+        {
+            const Subject *subject = repo_.findSubject(subjectIds[i]);
+            if (subject == 0)
+                continue;
+
+            const ScoreRecord *record =
+                repo_.findScore(student->getId(), exam.getId(), subjectIds[i]);
+            if (record == 0)
+            {
+                ++summary.missingCount;
+                continue;
+            }
+            if (!record->isNormal())
+            {
+                ++summary.absentCount;
+                continue;
+            }
+
+            hasNormal = true;
+            ++summary.normalCount;
+            scoreSum += record->getScore();
+            if (record->getScore() >= subject->getPassMark())
+                ++passCount;
+            pointSum += AcademicService::scoreToGradePoint(
+                            record->getScore(), subject->getFullMark(),
+                            subject->getPassMark()) *
+                        subject->getCredit();
+            creditSum += subject->getCredit();
+        }
+        if (hasNormal)
+            ++summary.participantCount;
+    }
+
+    summary.hasAverage = summary.normalCount > 0;
+    summary.average = summary.hasAverage
+                          ? scoreSum / static_cast<double>(summary.normalCount)
+                          : 0.0;
+    summary.gpa = creditSum > 0.0 ? pointSum / creditSum : 0.0;
+    summary.passRate =
+        summary.normalCount > 0
+            ? 100.0 * static_cast<double>(passCount) /
+                  static_cast<double>(summary.normalCount)
+            : 0.0;
+    return summary;
 }
 
 Result TrendService::studentTrend(const SessionUser &user,
                                   const std::string &studentId,
-                                  const std::string &subjectId,
                                   StudentTrend &out) const
 {
     out = StudentTrend();
@@ -80,9 +175,6 @@ Result TrendService::studentTrend(const SessionUser &user,
             return access;
     }
 
-    const Subject *subject = repo_.findSubject(subjectId);
-    if (subject == 0)
-        return Result::fail("科目不存在: " + subjectId);
     const ClassGroup *cls = repo_.findClass(student->getClassId());
     if (cls == 0)
         return Result::fail("学生所在班级不存在");
@@ -91,54 +183,40 @@ Result TrendService::studentTrend(const SessionUser &user,
     out.studentName = student->getName();
     out.classId = cls->getId();
     out.className = cls->getName();
-    out.subjectId = subject->getId();
-    out.subjectName = subject->getName();
 
     std::vector<Exam> exams = sortedExams();
     for (size_t i = 0; i < exams.size(); ++i)
     {
-        if (!exams[i].includesSubject(subjectId))
-            continue;
+        SemesterSummary own = summarizeStudent(studentId, exams[i]);
+        SemesterSummary whole = summarizeClass(cls->getId(), exams[i]);
 
         TrendPoint point;
         point.examId = exams[i].getId();
         point.examName = exams[i].getName();
         point.examDate = exams[i].getDate();
-
-        const ScoreRecord *record = repo_.findScore(studentId, exams[i].getId(),
-                                                    subjectId);
-        if (record == 0)
-        {
-            point.hasRecord = false;
-        }
-        else if (record->isNormal())
-        {
-            point.hasRecord = true;
-            point.status = ScoreStatus::Normal;
-            point.score = record->getScore();
-        }
-        else
-        {
-            point.hasRecord = true;
-            point.status = ScoreStatus::Absent;
-            point.score = -1;
-        }
-
-        point.classAverage = averageFor(cls->getId(), exams[i].getId(),
-                                        subjectId, point.participantCount);
-        point.hasClassAverage = point.participantCount > 0;
+        point.courseCount = own.courseCount;
+        point.normalCount = own.normalCount;
+        point.absentCount = own.absentCount;
+        point.missingCount = own.missingCount;
+        point.hasAverage = own.hasAverage;
+        point.average = own.average;
+        point.gpa = own.gpa;
+        point.hasClassAverage = whole.hasAverage;
+        point.classAverage = whole.average;
+        point.classGpa = whole.gpa;
+        point.passRate = whole.passRate;
+        point.participantCount = whole.participantCount;
         out.points.push_back(point);
     }
 
     if (out.points.empty())
-        return Result::fail("该科目没有可用的学期记录");
+        return Result::fail("暂无学期记录");
 
     return Result::ok();
 }
 
 Result TrendService::classTrend(const SessionUser &user,
                                 const std::string &classId,
-                                const std::string &subjectId,
                                 ClassTrend &out) const
 {
     out = ClassTrend();
@@ -148,41 +226,44 @@ Result TrendService::classTrend(const SessionUser &user,
         return access;
 
     const ClassGroup *cls = repo_.findClass(classId);
-    const Subject *subject = repo_.findSubject(subjectId);
-    if (subject == 0)
-        return Result::fail("科目不存在: " + subjectId);
+    if (cls == 0)
+        return Result::fail("班级不存在: " + classId);
 
     out.classId = cls->getId();
     out.className = cls->getName();
-    out.subjectId = subject->getId();
-    out.subjectName = subject->getName();
 
     std::vector<Exam> exams = sortedExams();
     for (size_t i = 0; i < exams.size(); ++i)
     {
-        if (!exams[i].includesSubject(subjectId))
-            continue;
+        SemesterSummary whole = summarizeClass(classId, exams[i]);
 
         TrendPoint point;
         point.examId = exams[i].getId();
         point.examName = exams[i].getName();
         point.examDate = exams[i].getDate();
-        point.classAverage = averageFor(classId, exams[i].getId(), subjectId,
-                                        point.participantCount);
-        point.hasClassAverage = point.participantCount > 0;
-        point.hasRecord = point.hasClassAverage;
+        point.courseCount = whole.courseCount;
+        point.normalCount = whole.normalCount;
+        point.absentCount = whole.absentCount;
+        point.missingCount = whole.missingCount;
+        point.hasAverage = whole.hasAverage;
+        point.average = whole.average;
+        point.gpa = whole.gpa;
+        point.hasClassAverage = whole.hasAverage;
+        point.classAverage = whole.average;
+        point.classGpa = whole.gpa;
+        point.passRate = whole.passRate;
+        point.participantCount = whole.participantCount;
         out.points.push_back(point);
     }
 
     if (out.points.empty())
-        return Result::fail("该科目没有可用的学期记录");
+        return Result::fail("暂无学期记录");
 
     return Result::ok();
 }
 
 Result TrendService::progressBoard(const SessionUser &user,
                                    const std::string &classId,
-                                   const std::string &subjectId,
                                    const std::string &previousExamId,
                                    const std::string &currentExamId,
                                    ProgressBoard &out) const
@@ -194,26 +275,20 @@ Result TrendService::progressBoard(const SessionUser &user,
         return access;
 
     const ClassGroup *cls = repo_.findClass(classId);
-    const Subject *subject = repo_.findSubject(subjectId);
-    if (subject == 0)
-        return Result::fail("科目不存在: " + subjectId);
+    if (cls == 0)
+        return Result::fail("班级不存在: " + classId);
 
     const Exam *previous = repo_.findExam(previousExamId);
     const Exam *current = repo_.findExam(currentExamId);
     if (previous == 0 || current == 0)
         return Result::fail("对比学期不存在");
     if (previousExamId == currentExamId)
-        return Result::fail("请选择两次不同的学期进行对比");
-    if (!previous->includesSubject(subjectId) ||
-        !current->includesSubject(subjectId))
-        return Result::fail("所选学期不包含该科目，无法比较");
+        return Result::fail("请选择两个不同的学期进行对比");
     if (previous->getDate() > current->getDate())
         return Result::fail("请选择较早的学期作为对比起点");
 
     out.classId = cls->getId();
     out.className = cls->getName();
-    out.subjectId = subject->getId();
-    out.subjectName = subject->getName();
     out.previousExamId = previous->getId();
     out.previousExamName = previous->getName();
     out.currentExamId = current->getId();
@@ -223,27 +298,17 @@ Result TrendService::progressBoard(const SessionUser &user,
     for (size_t i = 0; i < students.size(); ++i)
     {
         const Student *student = students[i];
-        const ScoreRecord *prevRecord = repo_.findScore(student->getId(),
-                                                        previousExamId, subjectId);
-        const ScoreRecord *currRecord = repo_.findScore(student->getId(),
-                                                        currentExamId, subjectId);
+        SemesterSummary prev = summarizeStudent(student->getId(), *previous);
+        SemesterSummary curr = summarizeStudent(student->getId(), *current);
 
         std::string reason;
-        if (prevRecord == 0)
-            reason += "前一次未录入";
-        else if (!prevRecord->isNormal())
-            reason += "前一次缺考";
-        if (currRecord == 0)
+        if (prev.courseCount == 0 || prev.normalCount != prev.courseCount)
+            reason += "前一次学期成绩不齐（缺考/未录入）";
+        if (curr.courseCount == 0 || curr.normalCount != curr.courseCount)
         {
             if (!reason.empty())
                 reason += "、";
-            reason += "后一次未录入";
-        }
-        else if (!currRecord->isNormal())
-        {
-            if (!reason.empty())
-                reason += "、";
-            reason += "后一次缺考";
+            reason += "后一次学期成绩不齐（缺考/未录入）";
         }
 
         if (!reason.empty())
@@ -256,16 +321,19 @@ Result TrendService::progressBoard(const SessionUser &user,
         ProgressRow row;
         row.studentId = student->getId();
         row.studentName = student->getName();
-        row.previousScore = prevRecord->getScore();
-        row.currentScore = currRecord->getScore();
-        row.delta = row.currentScore - row.previousScore;
+        row.previousAverage = prev.average;
+        row.currentAverage = curr.average;
+        row.delta = curr.average - prev.average;
+        row.previousGpa = prev.gpa;
+        row.currentGpa = curr.gpa;
+        row.gpaDelta = curr.gpa - prev.gpa;
         out.rows.push_back(row);
     }
 
     std::stable_sort(out.rows.begin(), out.rows.end(), progressDeltaGreater);
 
     int currentRank = 0;
-    int previousDelta = 0;
+    double previousDelta = 0.0;
     bool first = true;
     for (size_t i = 0; i < out.rows.size(); ++i)
     {
@@ -278,8 +346,9 @@ Result TrendService::progressBoard(const SessionUser &user,
         out.rows[i].rank = currentRank;
     }
 
-    out.note = "进步榜只比较两个学期中该科均有正常成绩的学生；"
-               "差值 = 后一次 - 前一次，按差值降序，同分同名次。";
+    out.note = "进步榜按学期整体比较：只比较两个学期所有课程均有正常成绩的学生；"
+               "差值 = 后一次学期平均分 - 前一次学期平均分，按差值降序，同分同名次。"
+               "缺考、未录入导致学期成绩不齐的学生单列。";
     return Result::ok();
 }
 

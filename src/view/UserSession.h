@@ -47,6 +47,9 @@ protected:
     bool chooseExamForSubject(const std::string &subjectId,
                               const std::string &prompt,
                               std::string &examId);
+    // 只列出某学期开设的课程；allowAll 为 true 时选 0 返回空课程编号（全部课程）。
+    bool chooseSubjectForExam(const std::string &examId, bool allowAll,
+                              std::string &subjectId);
     bool resolveStudentInput(const std::vector<const Student *> &students,
                              const std::string &input,
                              std::string &studentId,

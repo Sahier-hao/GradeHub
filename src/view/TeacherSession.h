@@ -32,7 +32,8 @@ private:
     bool handleAbsence();
     bool handleStudentManagement();
     bool handleExports();
-    bool handleAssessments();
+    bool handleWarning();
+    bool handleScholarship();
     bool handleBatchImport();
     bool handleScreen();
     bool handleCompare();

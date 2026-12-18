@@ -14,6 +14,7 @@
 #include "../core/Result.h"
 #include "ILogger.h"
 #include "SessionUser.h"
+#include "StatisticsService.h"
 
 namespace gradehub
 {
@@ -24,7 +25,9 @@ struct ScreenFilter
     std::string examId;                   // 空 = 全部学期
     std::vector<std::string> subjectIds;  // 空 = 学期内全部科目
     std::string keyword;                  // 学号/姓名模糊匹配（不区分大小写）
-    std::string status;                   // "" 全部 / normal / absent / missing
+    // "" 全部 / normal 正常 / absent 缺考 / missing 未录入
+    // failed 不及格 / passed 及格（均要求有正常成绩）
+    std::string status;
     int minScore;                         // 分数段，含端点
     int maxScore;
 
@@ -44,8 +47,32 @@ struct ScreenRow
     bool hasRecord;
     ScoreStatus scoreStatus;
     int score; // 正常成绩为 0-100；缺考/未录入为 -1
+    int passMark; // 所属课程及格线
 
-    ScreenRow() : hasRecord(false), scoreStatus(ScoreStatus::Normal), score(-1) {}
+    ScreenRow()
+        : hasRecord(false), scoreStatus(ScoreStatus::Normal), score(-1),
+          passMark(60) {}
+};
+
+// 多条件筛选结果汇总：把筛选后的成绩记录当作一个整体分析。
+struct ScreenSummary
+{
+    int totalCount;
+    int normalCount;
+    int absentCount;
+    int missingCount;
+    int passedCount;
+    int failedCount;
+    bool hasScores;
+    double average;
+    double passRate;
+    double excellentRate;
+    Distribution distribution;
+
+    ScreenSummary()
+        : totalCount(0), normalCount(0), absentCount(0), missingCount(0),
+          passedCount(0), failedCount(0), hasScores(false), average(0.0),
+          passRate(0.0), excellentRate(0.0) {}
 };
 
 // 排序字段：1 学号、2 姓名、3 班级、4 科目、5 分数、6 学期。
@@ -73,6 +100,7 @@ public:
 
     static std::string fieldName(int field);
     static std::string statusText(const ScreenRow &row);
+    static ScreenSummary summarize(const std::vector<ScreenRow> &rows);
 
 private:
     bool classVisible(const SessionUser &user,

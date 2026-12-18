@@ -36,7 +36,6 @@ public:
 
     // 生成“趋势与进步榜”报表；studentId 为空时只画班级趋势。
     Result generateTrend(const SessionUser &user, const std::string &classId,
-                         const std::string &subjectId,
                          const std::string &studentId,
                          std::string &outPath) const;
 

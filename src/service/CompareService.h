@@ -1,8 +1,10 @@
 // ============================================================
 //  CompareService.h
-//  说明：（五）3 多班级横向对比。逐班调用 StatisticsService::compute，
-//        再汇总成一张横向表：平均分、及格率、优秀率、最高/最低和五档分布。
-//        不复制任何统计公式，避免及格线/分母口径分叉。
+//  说明：（五）3 多班级横向对比。
+//        - subjectId 为空：按学期整体对比全部课程（平均分、平均绩点、
+//          及格率、优秀率、最高/最低）；
+//        - subjectId 非空：对比同一学期同一门课程。
+//        逐班调用 StatisticsService，避免复制统计公式。
 // ============================================================
 
 #ifndef GRADEHUB_SERVICE_COMPARESERVICE_H
@@ -23,22 +25,30 @@ struct ClassCompareRow
 {
     std::string classId;
     std::string className;
+    std::string examId;
+    std::string examName;
+    std::string subjectId;
+    std::string subjectName;
     int studentCount;
-    int participantCount;
+    int participantCount; // 有正常成绩的学生数
+    int normalCount;      // 正常成绩记录数（成绩人次）
+    int courseCount;      // 参与统计的课程数
     int absentCount;
     int missingCount;
     bool hasScores;
     double average;
+    double averageGpa;
     double highest;
     double lowest;
     double passRate;
-    double excellentRate; // 90-100 档 / 实考人数，由 distribution[4] 派生
+    double excellentRate; // 90-100 档 / 正常成绩记录数
     Distribution distribution;
 
     ClassCompareRow()
-        : studentCount(0), participantCount(0), absentCount(0), missingCount(0),
-          hasScores(false), average(0.0), highest(0.0), lowest(0.0),
-          passRate(0.0), excellentRate(0.0) {}
+        : studentCount(0), participantCount(0), normalCount(0), courseCount(0),
+          absentCount(0), missingCount(0), hasScores(false), average(0.0),
+          averageGpa(0.0), highest(0.0), lowest(0.0), passRate(0.0),
+          excellentRate(0.0) {}
 };
 
 class CompareService
@@ -47,7 +57,7 @@ public:
     CompareService(const Repository &repo, const StatisticsService &stats)
         : repo_(repo), stats_(stats) {}
 
-    // 同一学期 + 同一科目才可比；student 角色不允许做班级对比。
+    // 同一学期才可比；subjectId 为空表示该学期全部课程。
     // classIds 为空时：管理员对比全部班级，教师对比自己任教班级。
     Result compareClasses(const SessionUser &user, const std::string &examId,
                           const std::string &subjectId,

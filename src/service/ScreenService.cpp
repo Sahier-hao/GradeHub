@@ -96,7 +96,7 @@ std::string ScreenService::fieldName(int field)
     case 3:
         return "班级";
     case 4:
-        return "科目";
+        return "课程";
     case 5:
         return "分数";
     case 6:
@@ -113,6 +113,54 @@ std::string ScreenService::statusText(const ScreenRow &row)
     if (row.scoreStatus == ScoreStatus::Normal)
         return "正常";
     return "缺考";
+}
+
+ScreenSummary ScreenService::summarize(const std::vector<ScreenRow> &rows)
+{
+    ScreenSummary summary;
+    summary.totalCount = static_cast<int>(rows.size());
+    int scoreSum = 0;
+    std::vector<int> normalScores;
+
+    for (size_t i = 0; i < rows.size(); ++i)
+    {
+        const ScreenRow &row = rows[i];
+        if (!row.hasRecord)
+        {
+            ++summary.missingCount;
+            continue;
+        }
+        if (row.scoreStatus != ScoreStatus::Normal)
+        {
+            ++summary.absentCount;
+            continue;
+        }
+        ++summary.normalCount;
+        scoreSum += row.score;
+        normalScores.push_back(row.score);
+        if (row.score >= row.passMark)
+            ++summary.passedCount;
+        else
+            ++summary.failedCount;
+    }
+
+    summary.hasScores = summary.normalCount > 0;
+    summary.average =
+        summary.hasScores
+            ? static_cast<double>(scoreSum) / summary.normalCount
+            : 0.0;
+    summary.passRate =
+        summary.hasScores
+            ? 100.0 * static_cast<double>(summary.passedCount) /
+                  summary.normalCount
+            : 0.0;
+    summary.distribution = makeDistribution(normalScores);
+    summary.excellentRate =
+        summary.hasScores
+            ? 100.0 * static_cast<double>(summary.distribution[4]) /
+                  summary.normalCount
+            : 0.0;
+    return summary;
 }
 
 bool ScreenService::classVisible(const SessionUser &user,
@@ -177,7 +225,8 @@ Result ScreenService::screen(const SessionUser &user, const ScreenFilter &filter
         filter.minScore > filter.maxScore)
         return Result::fail("分数段非法：应为 0-100 且下限不大于上限");
     if (!filter.status.empty() && filter.status != "normal" &&
-        filter.status != "absent" && filter.status != "missing")
+        filter.status != "absent" && filter.status != "missing" &&
+        filter.status != "failed" && filter.status != "passed")
         return Result::fail("状态筛选非法：" + filter.status);
 
     // 3. 组合过滤
@@ -232,6 +281,7 @@ Result ScreenService::screen(const SessionUser &user, const ScreenFilter &filter
                     row.examName = exam->getName();
                     row.subjectId = subject->getId();
                     row.subjectName = subject->getName();
+                    row.passMark = subject->getPassMark();
 
                     const ScoreRecord *record =
                         repo_.findScore(student->getId(), exam->getId(),
@@ -261,6 +311,16 @@ Result ScreenService::screen(const SessionUser &user, const ScreenFilter &filter
                         (!row.hasRecord || row.scoreStatus != ScoreStatus::Absent))
                         continue;
                     if (filter.status == "missing" && row.hasRecord)
+                        continue;
+                    if (filter.status == "failed" &&
+                        (!row.hasRecord ||
+                         row.scoreStatus != ScoreStatus::Normal ||
+                         row.score >= row.passMark))
+                        continue;
+                    if (filter.status == "passed" &&
+                        (!row.hasRecord ||
+                         row.scoreStatus != ScoreStatus::Normal ||
+                         row.score < row.passMark))
                         continue;
                     if (rangeFilter)
                     {
@@ -300,7 +360,7 @@ Result ScreenService::exportRows(const SessionUser &user,
     }
 
     std::ostringstream oss;
-    oss << "学号\t姓名\t班级\t学期\t科目\t状态\t分数\n";
+    oss << "学号\t姓名\t班级\t学期\t课程\t状态\t分数\n";
     for (size_t i = 0; i < rows.size(); ++i)
     {
         const ScreenRow &row = rows[i];

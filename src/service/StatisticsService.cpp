@@ -11,6 +11,7 @@
 
 #include <sstream>
 
+#include "AcademicService.h"
 #include "AccessGuard.h"
 
 namespace gradehub
@@ -96,6 +97,8 @@ Result StatisticsService::compute(const SessionUser &user,
 
     int sum = 0;
     bool hasScore = false;
+    double pointSum = 0.0;
+    double creditSum = 0.0;
     std::vector<int> normalScores;
     normalScores.reserve(students.size());
 
@@ -124,6 +127,10 @@ Result StatisticsService::compute(const SessionUser &user,
         ++out.participantCount;
         sum += score;
         normalScores.push_back(score);
+        pointSum += AcademicService::scoreToGradePoint(
+                        score, subject->getFullMark(), subject->getPassMark()) *
+                    subject->getCredit();
+        creditSum += subject->getCredit();
 
         if (!hasScore)
         {
@@ -152,6 +159,109 @@ Result StatisticsService::compute(const SessionUser &user,
     out.passRate = out.participantCount > 0
                        ? 100.0 * out.passCount / out.participantCount
                        : 0.0;
+    out.distribution = makeDistribution(normalScores);
+    out.averageGpa = creditSum > 0.0 ? pointSum / creditSum : 0.0;
+
+    return Result::ok();
+}
+
+Result StatisticsService::computeSemester(const SessionUser &user,
+                                          const std::string &classId,
+                                          const std::string &examId,
+                                          SemesterStatistics &out) const
+{
+    out = SemesterStatistics();
+
+    Result access = access::requireTeacherOrAdminForClass(repo_, user, classId);
+    if (!access.success)
+        return access;
+
+    const ClassGroup *cls = repo_.findClass(classId);
+    if (cls == 0)
+        return Result::fail("班级不存在: " + classId);
+    const Exam *exam = repo_.findExam(examId);
+    if (exam == 0)
+        return Result::fail("学期不存在: " + examId);
+
+    out.classId = cls->getId();
+    out.className = cls->getName();
+    out.examId = exam->getId();
+    out.examName = exam->getName();
+
+    std::vector<const Student *> students = repo_.studentsOfClass(classId);
+    out.classStudentCount = static_cast<int>(students.size());
+
+    const std::vector<std::string> &subjectIds = exam->getSubjectIds();
+    int scoreSum = 0;
+    double pointSum = 0.0;
+    double creditSum = 0.0;
+    bool hasScore = false;
+    std::vector<int> normalScores;
+
+    for (size_t s = 0; s < students.size(); ++s)
+    {
+        const Student *student = students[s];
+        bool hasNormal = false;
+        for (size_t k = 0; k < subjectIds.size(); ++k)
+        {
+            const Subject *subject = repo_.findSubject(subjectIds[k]);
+            if (subject == 0)
+                continue;
+
+            const ScoreRecord *record =
+                repo_.findScore(student->getId(), examId, subjectIds[k]);
+            if (record == 0)
+            {
+                ++out.missingCount;
+                continue;
+            }
+            if (!record->isNormal())
+            {
+                ++out.absentCount;
+                continue;
+            }
+
+            hasNormal = true;
+            ++out.normalCount;
+            int score = record->getScore();
+            scoreSum += score;
+            normalScores.push_back(score);
+            if (score >= subject->getPassMark())
+                ++out.passCount;
+            else
+                ++out.failCount;
+            pointSum += AcademicService::scoreToGradePoint(
+                            score, subject->getFullMark(),
+                            subject->getPassMark()) *
+                        subject->getCredit();
+            creditSum += subject->getCredit();
+
+            if (!hasScore)
+            {
+                out.highest = score;
+                out.lowest = score;
+                hasScore = true;
+            }
+            else
+            {
+                if (score > out.highest)
+                    out.highest = score;
+                if (score < out.lowest)
+                    out.lowest = score;
+            }
+        }
+        if (hasNormal)
+            ++out.participantCount;
+    }
+
+    out.hasScores = hasScore;
+    out.average = out.normalCount > 0
+                      ? static_cast<double>(scoreSum) / out.normalCount
+                      : 0.0;
+    out.passRate = out.normalCount > 0
+                       ? 100.0 * out.passCount / out.normalCount
+                       : 0.0;
+    out.averageGpa = creditSum > 0.0 ? pointSum / creditSum : 0.0;
     out.distribution = makeDistribution(normalScores);
 
     return Result::ok();

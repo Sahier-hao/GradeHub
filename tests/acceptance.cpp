@@ -272,22 +272,31 @@ int main()
     check(restoreStudent.success, "学生信息编辑结果可恢复");
 
     AcademicOverview academic;
-    Result firstSemesterAcademic =
-        academics.assessStudent(student, "E_T1", academic);
-    check(firstSemesterAcademic.success && academic.complete,
-          "学生可查看第一学期个人学业数据（含绩点与排名）");
-
-    Result academicResult =
-        academics.assessStudent(student, "E_T2", academic);
+    Result academicResult = academics.assessStudent(student, academic);
     check(academicResult.success && academic.complete,
-          "学生第二学期个人学业数据生成成功");
-    checkNear(academic.gpa, 1.25, 1e-9,
-              "个人学期绩点按学分加权：高等数学 5×1.0 + 大学英语 3×2.0 + 数据结构 4×1.0 除以 12");
-    check(academic.totalRank == 4 && academic.averageRank == 4 &&
-              academic.participantCount == 4,
-          "个人第二学期总分/平均分排名为 4 / 4 人");
-    check(academic.subjects.size() == 3 && academic.subjects[0].rank == 4,
-          "个人第二学期单科排名与班级排名一致");
+          "学生可查看累计绩点与班级排名");
+    checkNear(academic.gpa, 18.0 / 24.0, 1e-9,
+              "学生辛累计绩点 = 全部学期正常课程按学分加权 18/24");
+    check(academic.gpaRank == 3 && academic.averageRank == 3 &&
+              academic.participantCount == 3,
+          "学生辛累计绩点/平均分排名为 3 / 3 人（软件2602）");
+    check(academic.courses.size() == 6 &&
+              academic.courses[0].examName == "2026-2027学年第一学期" &&
+              academic.courses[3].examName == "2026-2027学年第二学期" &&
+              academic.courses[3].subjectName == "高等数学" &&
+              academic.courses[5].subjectName == "数据结构",
+          "累计绩点明细按学期列出 6 门课程（第二学期含数据结构）");
+    check(academic.failedCount == 2,
+          "学生辛累计不及格课程 2 门（第一学期高等数学、C++程序设计）");
+
+    AcademicOverview missingOverview;
+    Result missingAcademic = academics.assessStudent(missingStudent,
+                                                      missingOverview);
+    check(missingAcademic.success && !missingOverview.complete &&
+              missingOverview.courses.size() == 6 &&
+              !missingOverview.courses[0].hasRecord &&
+              missingOverview.gpaRank == 0,
+          "学生壬累计绩点明细标出未录入课程，且不参与累计排名");
 
     RankingResult studentRanking;
     check(rankings.build(student, "C2602", "E_T1", RankMetric::Subject,
@@ -302,47 +311,86 @@ int main()
                .success,
           "学生不能查看其他班排名");
 
-    AssessmentBoard assessment;
-    Result firstAssess =
-        academics.assessClass(teacher, "C2601", "E_T1", assessment);
-    check(firstAssess.success && assessment.rows.size() == 5,
-          "第一学期也可生成班级学业预警与奖学金评定");
-
-    Result assessed =
-        academics.assessClass(teacher, "C2601", "E_T2", assessment);
-    check(assessed.success && assessment.rows.size() == 4 &&
-              assessment.excluded.size() == 1 &&
-              contains(assessment.excluded[0], "学生丁"),
-          "教师可生成第二学期班级学业评定，缺考学生单列排除");
-    const AssessmentRow *firstScholar = 0;
-    const AssessmentRow *yellowRow = 0;
-    for (size_t i = 0; i < assessment.rows.size(); ++i)
+    // 学业预警按所选学期评定，奖学金按所选学期所在学年（全部学期）评定。
+    WarningBoard warningBoard;
+    Result warned =
+        academics.assessWarning(teacher, "C2601", "E_T2", warningBoard);
+    check(warned.success && warningBoard.rows.size() == 4 &&
+              warningBoard.excluded.size() == 1 &&
+              contains(warningBoard.excluded[0], "学生丁"),
+          "学业预警按第二学期评定：学生丁缺考单列");
+    const WarningRow *yellowRow = 0;
+    for (size_t i = 0; i < warningBoard.rows.size(); ++i)
     {
-        if (assessment.rows[i].studentId == "20260003")
-            firstScholar = &assessment.rows[i];
-        if (assessment.rows[i].studentId == "20260005")
-            yellowRow = &assessment.rows[i];
+        if (warningBoard.rows[i].studentId == "20260005")
+            yellowRow = &warningBoard.rows[i];
     }
-    check(firstScholar != 0 &&
+    check(yellowRow != 0 && yellowRow->semesterRank == 4 &&
+              yellowRow->warning == WarningLevel::Yellow,
+          "学生戊第二学期绩点偏低且排名靠后触发黄色预警");
+
+    warned = academics.assessWarning(teacher, "C2602", "E_T2", warningBoard);
+    const WarningRow *orangeRow = 0;
+    for (size_t i = 0; i < warningBoard.rows.size(); ++i)
+    {
+        if (warningBoard.rows[i].studentId == "20260013")
+            orangeRow = &warningBoard.rows[i];
+    }
+    check(warned.success && warningBoard.rows.size() == 4 &&
+              orangeRow != 0 && orangeRow->warning == WarningLevel::Orange &&
+              orangeRow->semesterRank == 4,
+          "软件2602 学生辛第二学期低绩点、排名靠后触发橙色预警");
+    check(!academics.assessWarning(student, "C2602", "E_T2", warningBoard)
+               .success,
+          "学生不能生成班级学业预警");
+
+    ScholarshipBoard scholarshipBoard;
+    Result awarded =
+        academics.assessScholarship(teacher, "C2601", "E_T2", scholarshipBoard);
+    check(awarded.success && scholarshipBoard.rows.size() == 4 &&
+              scholarshipBoard.excluded.size() == 1 &&
+              contains(scholarshipBoard.excluded[0], "学生丁"),
+          "奖学金按学年评定：学生丁学年成绩不齐单列");
+    const ScholarshipRow *firstScholar = 0;
+    const ScholarshipRow *secondScholar = 0;
+    for (size_t i = 0; i < scholarshipBoard.rows.size(); ++i)
+    {
+        if (scholarshipBoard.rows[i].studentId == "20260003")
+            firstScholar = &scholarshipBoard.rows[i];
+        if (scholarshipBoard.rows[i].studentId == "20260001")
+            secondScholar = &scholarshipBoard.rows[i];
+    }
+    check(firstScholar != 0 && firstScholar->yearRank == 1 &&
               firstScholar->scholarship == ScholarshipLevel::First,
-          "第二学期绩点高、无挂科、排名第一进入一等奖学金建议");
-    check(yellowRow != 0 && yellowRow->warning == WarningLevel::Yellow,
-          "第二学期绩点偏低且排名靠后触发黄色预警");
-    Result deniedAssessment =
-        academics.assessClass(student, "C2602", "E_T2", assessment);
-    check(!deniedAssessment.success && contains(deniedAssessment.message, "越权"),
-          "学生不能生成班级评定");
+          "学生丙学年绩点、学年排名第一进入一等奖学金建议");
+    check(secondScholar != 0 &&
+              secondScholar->scholarship == ScholarshipLevel::Second,
+          "学生甲按学年绩点和排名进入二等奖学金建议");
 
-    assessed = academics.assessClass(teacher, "C2602", "E_T2", assessment);
-    const AssessmentRow *orangeRow = 0;
-    for (size_t i = 0; i < assessment.rows.size(); ++i)
+    awarded =
+        academics.assessScholarship(teacher, "C2602", "E_T2", scholarshipBoard);
+    const ScholarshipRow *secondGrad = 0;
+    const ScholarshipRow *thirdGrad = 0;
+    for (size_t i = 0; i < scholarshipBoard.rows.size(); ++i)
     {
-        if (assessment.rows[i].studentId == "20260013")
-            orangeRow = &assessment.rows[i];
+        if (scholarshipBoard.rows[i].studentId == "20260011")
+            secondGrad = &scholarshipBoard.rows[i];
+        if (scholarshipBoard.rows[i].studentId == "20260012")
+            thirdGrad = &scholarshipBoard.rows[i];
     }
-    check(assessed.success && assessment.rows.size() == 4 &&
-              orangeRow != 0 && orangeRow->warning == WarningLevel::Orange,
-          "软件2602 第二学期评定中低绩点学生触发橙色预警");
+    check(awarded.success && scholarshipBoard.rows.size() == 3 &&
+              scholarshipBoard.excluded.size() == 1 &&
+              contains(scholarshipBoard.excluded[0], "学生壬"),
+          "软件2602 学年成绩不齐学生单列，其余 3 人可评奖学金");
+    check(secondGrad != 0 &&
+              secondGrad->scholarship == ScholarshipLevel::Second &&
+              thirdGrad != 0 &&
+              thirdGrad->scholarship == ScholarshipLevel::Third,
+          "软件2602 学年奖学金建议：学生己二等、学生庚三等");
+    check(!academics.assessScholarship(student, "C2602", "E_T2",
+                                       scholarshipBoard)
+               .success,
+          "学生不能生成班级奖学金评定");
 
     std::string personalExport;
     Result exported = exports.exportStudentReport(student, "S_MATH",
@@ -474,30 +522,38 @@ int main()
                   auditRows.size() == 1,
               "操作日志完整记录 ExportService 导出行为");
 
-        // 5. AcademicPolicy 策略可配置化验证（基于第二学期考试）
+        // 5. AcademicPolicy 策略可配置化验证（预警按学期、奖学金按学年）
         AcademicPolicy strictPolicy;
         strictPolicy.firstScholarshipGpa = 4.1;
         strictPolicy.yellowGpaThreshold = 3.8;
         AcademicService strictAcademics(repo, rankings, strictPolicy);
-        AssessmentBoard strictBoard;
+        WarningBoard strictWarning;
+        ScholarshipBoard strictScholarship;
         check(strictAcademics
-                  .assessClass(teacher, "C2601", "E_T2", strictBoard)
-                  .success,
-              "自定义 AcademicPolicy 第二学期评定执行成功");
-        const AssessmentRow *strictTop = 0;
-        const AssessmentRow *strictSecond = 0;
-        for (size_t i = 0; i < strictBoard.rows.size(); ++i)
+                  .assessWarning(teacher, "C2601", "E_T2", strictWarning)
+                  .success &&
+                  strictAcademics
+                      .assessScholarship(teacher, "C2601", "E_T2",
+                                         strictScholarship)
+                      .success,
+              "自定义 AcademicPolicy 预警与奖学金评定分别执行成功");
+        const WarningRow *strictWarned = 0;
+        const ScholarshipRow *strictTop = 0;
+        for (size_t i = 0; i < strictWarning.rows.size(); ++i)
         {
-            if (strictBoard.rows[i].studentId == "20260003")
-                strictTop = &strictBoard.rows[i];
-            if (strictBoard.rows[i].studentId == "20260001")
-                strictSecond = &strictBoard.rows[i];
+            if (strictWarning.rows[i].studentId == "20260001")
+                strictWarned = &strictWarning.rows[i];
         }
-        check(strictTop != 0 &&
-                  strictTop->scholarship == ScholarshipLevel::Second &&
-                  strictSecond != 0 &&
-                  strictSecond->warning == WarningLevel::Yellow,
-              "提高策略阈值后奖学金与预警档位按新策略动态调整");
+        for (size_t i = 0; i < strictScholarship.rows.size(); ++i)
+        {
+            if (strictScholarship.rows[i].studentId == "20260003")
+                strictTop = &strictScholarship.rows[i];
+        }
+        check(strictWarned != 0 &&
+                  strictWarned->warning == WarningLevel::Yellow &&
+                  strictTop != 0 &&
+                  strictTop->scholarship == ScholarshipLevel::Second,
+              "提高策略阈值后预警与奖学金档位按新策略动态调整");
     }
 
     SubjectStatistics stats;
@@ -744,61 +800,68 @@ int main()
                              60);
     check(result.success, "恢复为 60 分");
 
-    // ---------- 8. 趋势、进步榜与趋势报表 ----------
+    // ---------- 8. 学期整体趋势、进步榜与趋势报表 ----------
     StudentTrend studentTrend;
-    result = trends.studentTrend(student, "20260013", "S_MATH", studentTrend);
-    check(result.success, "个人趋势生成成功");
-    check(studentTrend.points.size() == 2, "个人趋势包含两次考试");
-    check(studentTrend.points[0].score == 60 &&
-              studentTrend.points[1].score == 66,
-          "个人趋势：第一学期 60、第二学期 66");
-    checkNear(studentTrend.points[0].classAverage, 220.0 / 3.0, 1e-9,
-              "个人趋势：第一学期班级平均 73.33");
-    checkNear(studentTrend.points[1].classAverage, 81.0, 1e-9,
-              "个人趋势：第二学期班级平均 81");
+    result = trends.studentTrend(student, "20260013", studentTrend);
+    check(result.success, "个人趋势生成成功（按学期整体）");
+    check(studentTrend.points.size() == 2, "个人趋势包含两个学期");
+    checkNear(studentTrend.points[0].average, 179.0 / 3.0, 1e-9,
+              "个人趋势：第一学期平均分 59.67");
+    checkNear(studentTrend.points[1].average, 196.0 / 3.0, 1e-9,
+              "个人趋势：第二学期平均分 65.33");
+    checkNear(studentTrend.points[0].gpa, 8.0 / 12.0, 1e-9,
+              "个人趋势：第一学期绩点 0.67");
+    checkNear(studentTrend.points[1].gpa, 15.0 / 12.0, 1e-9,
+              "个人趋势：第二学期绩点 1.25");
+    checkNear(studentTrend.points[0].classAverage, 844.0 / 11.0, 1e-9,
+              "个人趋势：第一学期班级平均 76.73");
+    checkNear(studentTrend.points[1].classAverage, 81.75, 1e-9,
+              "个人趋势：第二学期班级平均 81.75");
 
-    result = trends.studentTrend(otherStudent, "20260013", "S_MATH",
-                                 studentTrend);
+    result = trends.studentTrend(otherStudent, "20260013", studentTrend);
     check(!result.success && contains(result.message, "越权"),
           "学生查看他人趋势被拦截");
 
     ClassTrend classTrend;
-    result = trends.classTrend(teacher, "C2602", "S_MATH", classTrend);
+    result = trends.classTrend(teacher, "C2602", classTrend);
     check(result.success && classTrend.points.size() == 2,
-          "班级趋势包含两次考试");
-    checkNear(classTrend.points[0].classAverage, 220.0 / 3.0, 1e-9,
-              "班级趋势：第一学期 73.33");
-    checkNear(classTrend.points[1].classAverage, 81.0, 1e-9,
-              "班级趋势：第二学期 81");
+          "班级趋势包含两个学期（全部课程）");
+    checkNear(classTrend.points[0].average, 844.0 / 11.0, 1e-9,
+              "班级趋势：第一学期平均 76.73");
+    checkNear(classTrend.points[1].average, 81.75, 1e-9,
+              "班级趋势：第二学期平均 81.75");
+    checkNear(classTrend.points[1].gpa, 139.0 / 48.0, 1e-9,
+              "班级趋势：第二学期平均绩点按学分加权");
 
     ProgressBoard progress;
-    result = trends.progressBoard(teacher, "C2602", "S_MATH", "E_T1",
-                                  "E_T2", progress);
-    check(result.success, "进步榜生成成功");
-    check(progress.rows.size() == 3, "进步榜 3 人（学生壬前一次未录入）");
+    result = trends.progressBoard(teacher, "C2602", "E_T1", "E_T2", progress);
+    check(result.success, "进步榜生成成功（按学期整体平均分）");
+    check(progress.rows.size() == 3, "进步榜 3 人（学生壬第一学期成绩不齐）");
     check(progress.rows[0].studentId == "20260013" &&
-              progress.rows[0].delta == 6 && progress.rows[0].rank == 1,
-          "进步榜第一：学生辛 +6");
-    check(progress.rows[1].delta == 5 && progress.rows[2].delta == 3,
-          "进步榜：学生己 +5、学生庚 +3");
+              progress.rows[0].rank == 1,
+          "进步榜第一：学生辛");
+    checkNear(progress.rows[0].delta, 17.0 / 3.0, 1e-9, "学生辛平均分 +5.67");
+    check(progress.rows[1].studentId == "20260011" &&
+              progress.rows[2].studentId == "20260012",
+          "进步榜随后为学生己、学生庚");
+    checkNear(progress.rows[1].delta, 13.0 / 3.0, 1e-9, "学生己平均分 +4.33");
+    checkNear(progress.rows[2].delta, 11.0 / 3.0, 1e-9, "学生庚平均分 +3.67");
     check(progress.excluded.size() == 1 &&
               contains(progress.excluded[0], "学生壬"),
-          "进步榜排除前一次未录入的学生壬");
+          "进步榜排除第一学期成绩不齐的学生壬");
 
-    result = trends.progressBoard(teacher, "C2602", "S_MATH", "E_T2",
-                                  "E_T1", progress);
+    result = trends.progressBoard(teacher, "C2602", "E_T2", "E_T1", progress);
     check(!result.success && contains(result.message, "较早"),
-          "进步榜拒绝倒置的考试顺序");
+          "进步榜拒绝倒置的学期顺序");
 
     std::string trendPath;
-    result = reports.generateTrend(teacher, "C2602", "S_MATH", "20260013",
-                                   trendPath);
+    result = reports.generateTrend(teacher, "C2602", "20260013", trendPath);
     check(result.success, "趋势报表生成成功");
     std::string trendHtml = readText(trendPath);
     check(contains(trendHtml, "<polyline") && contains(trendHtml, "进步榜"),
           "趋势报表包含折线与进步榜");
-    check(contains(trendHtml, "学生辛") && contains(trendHtml, "+6"),
-          "趋势报表包含学生辛与 +6");
+    check(contains(trendHtml, "学生辛") && contains(trendHtml, "5.67"),
+          "趋势报表包含学生辛与平均分变化");
     check(contains(trendHtml, "第一学期") && contains(trendHtml, "第二学期"),
           "趋势报表标明两个学期");
 
@@ -819,8 +882,7 @@ int main()
           "无实考学生时平均分和分布为空");
 
     std::string crossPath;
-    result = reports.generateTrend(teacher, "C2601", "S_MATH", "20260013",
-                                   crossPath);
+    result = reports.generateTrend(teacher, "C2601", "20260013", crossPath);
     check(!result.success && contains(result.message, "不属于"),
           "跨班趋势报表被拒绝");
 
@@ -887,9 +949,9 @@ int main()
         SessionUser restartTeacher("t001", Role::Teacher, "t001", "王老师");
         StudentTrend restartStudentTrend;
         Result restartResult = restartTrends.studentTrend(
-            restartTeacher, "20260013", "S_MATH", restartStudentTrend);
+            restartTeacher, "20260013", restartStudentTrend);
         check(restartResult.success && restartStudentTrend.points.size() == 2,
-              "重启后仍能读取两次考试历史");
+              "重启后仍能读取两个学期的整体趋势");
     }
 
     // ---------- 12. （三）1 全局账号管理与（三）2 权限管控 ----------
@@ -1206,6 +1268,22 @@ int main()
     checkNear(compareRows[0].excellentRate, 0.2, 1e-9,
               "优秀率由 90-100 档派生（软件2601 数学 1/5）");
 
+    compareResult = compare.compareClasses(dataAdminUser, "E_T1", "",
+                                           std::vector<std::string>(),
+                                           compareRows);
+    check(compareResult.success && compareRows.size() == 2,
+          "管理员可按学期整体对比全部课程");
+    check(compareRows[0].classId == "C2601" &&
+              compareRows[0].normalCount == 15 &&
+              compareRows[1].normalCount == 11,
+          "学期整体对比：软件2601 15 人次、软件2602 11 人次，按平均分降序");
+    checkNear(compareRows[0].average, 1158.0 / 15.0, 1e-9,
+              "软件2601 第一学期全部课程平均分 77.20");
+    checkNear(compareRows[0].averageGpa, 135.0 / 60.0, 1e-9,
+              "软件2601 第一学期全部课程平均绩点 2.25");
+    checkNear(compareRows[0].passRate, 100.0 * 13.0 / 15.0, 1e-9,
+              "软件2601 第一学期全部课程及格率 86.67%");
+
     compareResult = compare.compareClasses(teacher, "E_T1", "S_MATH",
                                            std::vector<std::string>(1, "C2602"),
                                            compareRows);
@@ -1440,6 +1518,21 @@ int main()
                   !screenRows[0].hasRecord,
               "状态筛选 missing 命中未录入记录");
 
+        ScreenFilter failedFilter;
+        failedFilter.examId = "E_T1";
+        failedFilter.status = "failed";
+        screenRows.clear();
+        screenResult = screen.screen(screenAdmin, failedFilter,
+                                     std::vector<ScreenSortKey>(),
+                                     screenRows);
+        check(screenResult.success && screenRows.size() == 4,
+              "状态筛选 failed 命中第一学期 4 条不及格记录");
+        ScreenSummary failedSummary = ScreenService::summarize(screenRows);
+        check(failedSummary.normalCount == 4 &&
+                  failedSummary.failedCount == 4 &&
+                  failedSummary.passRate == 0.0,
+              "筛选结果汇总：4 条正常成绩全部不及格");
+
         // 多列排序：班级升序 → 分数降序
         ScreenFilter allFilter;
         allFilter.examId = "E_T1";
@@ -1455,6 +1548,15 @@ int main()
                   screenRows[0].score == 95 &&
                   screenRows[7].classId == "C2602",
               "多列排序：班级升序、分数降序");
+        ScreenSummary allSummary = ScreenService::summarize(screenRows);
+        check(allSummary.normalCount == 8 &&
+                  allSummary.passedCount == 6 &&
+                  allSummary.failedCount == 2,
+              "筛选结果汇总：8 条正常成绩，6 及格 2 不及格");
+        checkNear(allSummary.average, 602.0 / 8.0, 1e-9,
+                  "筛选结果汇总平均分 75.25");
+        checkNear(allSummary.passRate, 75.0, 1e-9,
+                  "筛选结果汇总及格率 75.0%");
 
         // 越权
         ScreenFilter otherClass;

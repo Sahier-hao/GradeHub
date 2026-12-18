@@ -395,68 +395,85 @@ void printStatistics(const SubjectStatistics &stats)
 
 void printStudentTrend(const StudentTrend &trend)
 {
-    printHeader("个人成绩趋势");
+    printHeader("个人成绩趋势（按学期整体）");
     std::cout << "学生：" << trend.studentName << "（" << trend.studentId
-              << "）    班级：" << trend.className
-              << "    课程：" << trend.subjectName << "\n\n";
+              << "）    班级：" << trend.className << "\n\n";
 
-    std::cout << padRight("学期", 38) << padRight("日期", 14)
-              << padRight("成绩", 8) << padRight("状态", 10) << "班级平均\n";
+    std::cout << padRight("学期", 36) << padRight("日期", 14)
+              << padRight("课程数", 8) << padRight("平均分", 10)
+              << padRight("绩点", 8) << padRight("班级平均", 10)
+              << padRight("班级绩点", 10) << "状态\n";
     for (size_t i = 0; i < trend.points.size(); ++i)
     {
         const TrendPoint &p = trend.points[i];
-        std::string scoreText = "—";
-        if (p.hasRecord && p.status == ScoreStatus::Normal)
-            scoreText = formatFixed(p.score, 0);
-        std::cout << padRight(p.examName, 38) << padRight(p.examDate, 14)
-                  << padRight(scoreText, 8)
-                  << padRight(scoreStatusText(p.hasRecord, p.status), 10);
-        if (p.hasClassAverage)
-            std::cout << formatFixed(p.classAverage, 2);
-        else
-            std::cout << "—";
-        std::cout << "\n";
+        std::string status =
+            p.courseCount > 0 && p.normalCount == p.courseCount ? "齐全"
+                                                                : "不齐";
+        std::cout << padRight(p.examName, 36) << padRight(p.examDate, 14)
+                  << padRight(formatFixed(p.courseCount, 0), 8)
+                  << padRight(p.hasAverage ? formatFixed(p.average, 2) : "—", 10)
+                  << padRight(p.hasAverage ? formatFixed(p.gpa, 2) : "—", 8)
+                  << padRight(p.hasClassAverage
+                                  ? formatFixed(p.classAverage, 2)
+                                  : "—",
+                              10)
+                  << padRight(p.hasClassAverage ? formatFixed(p.classGpa, 2)
+                                                : "—",
+                              10)
+                  << status << "\n";
     }
 }
 
 void printClassTrend(const ClassTrend &trend)
 {
-    printHeader("班级成绩趋势");
-    std::cout << "班级：" << trend.className << "    课程：" << trend.subjectName
-              << "\n\n";
+    printHeader("班级成绩趋势（按学期整体）");
+    std::cout << "班级：" << trend.className << "\n\n";
 
-    std::cout << padRight("学期", 38) << padRight("日期", 14)
-              << padRight("班级平均", 12) << "实考人数\n";
+    std::cout << padRight("学期", 36) << padRight("日期", 14)
+              << padRight("课程数", 8) << padRight("平均分", 10)
+              << padRight("平均绩点", 10) << padRight("及格率", 10)
+              << "实考人数\n";
     for (size_t i = 0; i < trend.points.size(); ++i)
     {
         const TrendPoint &p = trend.points[i];
-        std::cout << padRight(p.examName, 38) << padRight(p.examDate, 14)
-                  << padRight(p.hasClassAverage ? formatFixed(p.classAverage, 2)
-                                                : "—",
-                              12)
+        std::cout << padRight(p.examName, 36) << padRight(p.examDate, 14)
+                  << padRight(formatFixed(p.courseCount, 0), 8)
+                  << padRight(p.hasAverage ? formatFixed(p.average, 2) : "—", 10)
+                  << padRight(p.hasAverage ? formatFixed(p.gpa, 2) : "—", 10)
+                  << padRight(p.hasAverage
+                                  ? formatFixed(p.passRate, 1) + "%"
+                                  : "—",
+                              10)
                   << p.participantCount << "\n";
     }
 }
 
 void printProgressBoard(const ProgressBoard &board)
 {
-    printHeader("进步榜");
-    std::cout << "班级：" << board.className << "    课程：" << board.subjectName
-              << "\n";
+    printHeader("进步榜（按学期整体）");
+    std::cout << "班级：" << board.className << "\n";
     std::cout << "对比：" << board.previousExamName << " → "
               << board.currentExamName << "\n\n";
 
     std::cout << padRight("名次", 6) << padRight("学号", 12)
-              << padRight("姓名", 12) << padRight("前一次", 10)
-              << padRight("后一次", 10) << "差值\n";
+              << padRight("姓名", 12) << padRight("前均", 10)
+              << padRight("后均", 10) << padRight("均分变化", 12)
+              << padRight("前绩点", 8) << padRight("后绩点", 8)
+              << "绩点变化\n";
     for (size_t i = 0; i < board.rows.size(); ++i)
     {
         const ProgressRow &row = board.rows[i];
         std::cout << padRight(formatFixed(row.rank, 0), 6)
                   << padRight(row.studentId, 12) << padRight(row.studentName, 12)
-                  << padRight(formatFixed(row.previousScore, 0), 10)
-                  << padRight(formatFixed(row.currentScore, 0), 10)
-                  << signedNumber(row.delta) << "\n";
+                  << padRight(formatFixed(row.previousAverage, 2), 10)
+                  << padRight(formatFixed(row.currentAverage, 2), 10)
+                  << padRight((row.delta >= 0 ? "+" : "") +
+                                  formatFixed(row.delta, 2),
+                              12)
+                  << padRight(formatFixed(row.previousGpa, 2), 8)
+                  << padRight(formatFixed(row.currentGpa, 2), 8)
+                  << (row.gpaDelta >= 0 ? "+" : "")
+                  << formatFixed(row.gpaDelta, 2) << "\n";
     }
     if (board.rows.empty())
         std::cout << "（没有可比较的学生）\n";
@@ -503,55 +520,107 @@ void printStudentList(const std::vector<const Student *> &students,
 
 void printAcademicOverview(const AcademicOverview &overview)
 {
-    printHeader("个人学业数据");
+    printHeader("个人学业数据（累计绩点）");
     std::cout << "学生：" << overview.studentName << "（" << overview.studentId
-              << "）    班级：" << overview.className << "\n"
-              << "学期：" << overview.examName << "\n\n";
+              << "）    班级：" << overview.className << "\n\n";
 
+    std::cout << "累计绩点：" << formatFixed(overview.gpa, 2)
+              << "    累计平均分：" << formatFixed(overview.average, 2)
+              << "    已修学分：" << formatFixed(overview.totalCredits, 1)
+              << "    已获学分：" << formatFixed(overview.earnedCredits, 1)
+              << "\n";
     if (overview.complete)
     {
-        std::cout << "绩点：" << formatFixed(overview.gpa, 2)
-                  << "    总分排名：" << overview.totalRank << " / "
-                  << overview.participantCount
-                  << "    平均分排名：" << overview.averageRank << " / "
-                  << overview.participantCount << "\n\n";
+        std::cout << "绩点排名：" << overview.gpaRank << " / "
+                  << overview.participantCount << "    平均分排名："
+                  << overview.averageRank << " / " << overview.participantCount
+                  << "    不及格课程：" << overview.failedCount << "\n\n";
     }
     else
     {
-        std::cout << "绩点：—    排名：—（存在缺考或未录入课程）\n\n";
+        std::cout << "绩点排名：—    平均分排名：—    不及格课程："
+                  << overview.failedCount
+                  << "（存在缺考或未录入课程，不参与累计排名）\n\n";
     }
 
-    std::cout << padRight("课程", 18) << padRight("成绩", 10)
-              << padRight("及格线", 10) << "单科排名\n";
-    for (size_t i = 0; i < overview.subjects.size(); ++i)
+    std::cout << padRight("学期", 30) << padRight("课程", 16)
+              << padRight("成绩", 8) << padRight("学分", 8)
+              << padRight("绩点", 8) << "状态\n";
+    for (size_t i = 0; i < overview.courses.size(); ++i)
     {
-        const SubjectAcademicRow &row = overview.subjects[i];
-        std::cout << padRight(row.subjectName, 18)
-                  << padRight(formatFixed(row.score, 0), 10)
-                  << padRight(formatFixed(row.passMark, 0), 10)
-                  << row.rank << "\n";
+        const CourseAcademicRow &row = overview.courses[i];
+        std::string scoreText = "—";
+        std::string gpaText = "—";
+        std::string statusText = "未录入";
+        if (row.hasRecord && row.status == ScoreStatus::Normal)
+        {
+            scoreText = formatFixed(row.score, 0);
+            gpaText = formatFixed(row.gradePoint, 1);
+            statusText = row.passed ? "及格" : "不及格";
+        }
+        else if (row.hasRecord)
+        {
+            statusText = "缺考";
+        }
+        std::cout << padRight(row.examName, 30)
+                  << padRight(row.subjectName, 16) << padRight(scoreText, 8)
+                  << padRight(formatFixed(row.credit, 1), 8)
+                  << padRight(gpaText, 8) << statusText << "\n";
     }
     std::cout << "\n说明：" << overview.note << "\n";
 }
 
-void printAssessmentBoard(const AssessmentBoard &board)
+void printWarningBoard(const WarningBoard &board)
 {
-    printHeader("学业预警与奖学金建议");
+    printHeader("学业预警");
     std::cout << "班级：" << board.className << "    学期：" << board.examName
               << "    可评定人数：" << board.participantCount << "\n\n";
-    std::cout << padRight("学号", 14) << padRight("姓名", 14)
-              << padRight("绩点", 8) << padRight("挂科", 8)
-              << padRight("名次", 8) << padRight("预警", 14)
+    std::cout << padRight("学号", 14) << padRight("姓名", 12)
+              << padRight("学期均分", 10) << padRight("学期绩点", 10)
+              << padRight("挂科", 8) << padRight("学期排名", 10)
+              << "预警\n";
+    for (size_t i = 0; i < board.rows.size(); ++i)
+    {
+        const WarningRow &row = board.rows[i];
+        std::cout << padRight(row.studentId, 14)
+                  << padRight(row.studentName, 12)
+                  << padRight(formatFixed(row.semesterAverage, 2), 10)
+                  << padRight(formatFixed(row.semesterGpa, 2), 10)
+                  << padRight(formatFixed(row.failedCount, 0), 8)
+                  << padRight(formatFixed(row.semesterRank, 0), 10)
+                  << warningLevelText(row.warning) << "\n";
+    }
+    if (board.rows.empty())
+        std::cout << "（没有可评定的学生）\n";
+
+    if (!board.excluded.empty())
+    {
+        std::cout << "\n未参与预警：\n";
+        for (size_t i = 0; i < board.excluded.size(); ++i)
+            std::cout << "  - " << board.excluded[i] << "\n";
+    }
+    std::cout << "\n评定规则：" << board.note << "\n";
+}
+
+void printScholarshipBoard(const ScholarshipBoard &board)
+{
+    printHeader("奖学金评定（按学年）");
+    std::cout << "班级：" << board.className << "    学期：" << board.examName
+              << "\n评定学年：" << board.academicYear
+              << "    可评定人数：" << board.participantCount << "\n\n";
+    std::cout << padRight("学号", 14) << padRight("姓名", 12)
+              << padRight("学年均分", 10) << padRight("学年绩点", 10)
+              << padRight("挂科", 8) << padRight("学年排名", 10)
               << "奖学金建议\n";
     for (size_t i = 0; i < board.rows.size(); ++i)
     {
-        const AssessmentRow &row = board.rows[i];
+        const ScholarshipRow &row = board.rows[i];
         std::cout << padRight(row.studentId, 14)
-                  << padRight(row.studentName, 14)
-                  << padRight(formatFixed(row.gpa, 2), 8)
+                  << padRight(row.studentName, 12)
+                  << padRight(formatFixed(row.yearAverage, 2), 10)
+                  << padRight(formatFixed(row.yearGpa, 2), 10)
                   << padRight(formatFixed(row.failedCount, 0), 8)
-                  << padRight(formatFixed(row.rank, 0), 8)
-                  << padRight(warningLevelText(row.warning), 14)
+                  << padRight(formatFixed(row.yearRank, 0), 10)
                   << scholarshipLevelText(row.scholarship) << "\n";
     }
     if (board.rows.empty())
@@ -579,6 +648,61 @@ void printAssessmentBoard(const AssessmentBoard &board)
             std::cout << "  - " << board.excluded[i] << "\n";
     }
     std::cout << "\n评定规则：" << board.note << "\n";
+}
+
+void printScreenSummary(const ScreenSummary &summary)
+{
+    printRule('-');
+    std::cout << "筛选结果：" << summary.totalCount << " 条    正常 "
+              << summary.normalCount << "    缺考 " << summary.absentCount
+              << "    未录入 " << summary.missingCount << "\n";
+    if (summary.hasScores)
+    {
+        std::cout << "平均分：" << formatFixed(summary.average, 2)
+                  << "    及格率：" << formatFixed(summary.passRate, 1)
+                  << "%    优秀率：" << formatFixed(summary.excellentRate, 1)
+                  << "%\n";
+        printDistribution(summary.distribution);
+    }
+}
+
+void printClassCompare(const std::vector<ClassCompareRow> &rows,
+                       const std::string &examName,
+                       const std::string &subjectName)
+{
+    printHeader("多班级横向对比");
+    std::cout << "学期：" << examName << "    口径："
+              << (subjectName.empty() ? "全部课程" : subjectName) << "\n\n";
+
+    std::cout << padRight("班级", 16) << padRight("人数", 6)
+              << padRight("实考人次", 10) << padRight("平均分", 10)
+              << padRight("平均绩点", 10) << padRight("及格率", 10)
+              << padRight("优秀率", 10) << padRight("最高", 8) << "最低\n";
+    for (size_t i = 0; i < rows.size(); ++i)
+    {
+        const ClassCompareRow &row = rows[i];
+        std::cout << padRight(row.className, 16)
+                  << padRight(std::to_string(row.studentCount), 6)
+                  << padRight(std::to_string(row.normalCount), 10)
+                  << padRight(row.hasScores ? formatFixed(row.average, 2) : "—",
+                              10)
+                  << padRight(row.hasScores ? formatFixed(row.averageGpa, 2)
+                                            : "—",
+                              10)
+                  << padRight(row.hasScores
+                                  ? formatFixed(row.passRate, 1) + "%"
+                                  : "—",
+                              10)
+                  << padRight(row.hasScores
+                                  ? formatFixed(row.excellentRate * 100.0, 1) +
+                                        "%"
+                                  : "—",
+                              10)
+                  << padRight(row.hasScores ? formatFixed(row.highest, 0) : "—",
+                              8)
+                  << (row.hasScores ? formatFixed(row.lowest, 0) : "—") << "\n";
+    }
+    std::cout << "共 " << rows.size() << " 个班级，按平均分降序。\n";
 }
 
 void printLoginHistory(const std::vector<LoginHistoryEntry> &entries)

@@ -1,8 +1,7 @@
 // ============================================================
 //  AcademicService.cpp
-//  说明：个人学业概览复用 RankingService 的 1、1、3 名次规则；
-//        同一场学期科目集合固定，总分排名与平均分排名等价，单次构建即可；
-//        学业评定由 AcademicPolicy 驱动，缺考或未录入学生单列不误判挂科。
+//  说明：绩点按全部学期的正常课程成绩累计计算；课程明细带所属学期。
+//        学业预警按所选学期，奖学金按所选学期所在学年（全部学期）。
 // ============================================================
 
 #include "AcademicService.h"
@@ -11,7 +10,6 @@
 #include <cmath>
 #include <sstream>
 
-#include "../core/TextUtil.h"
 #include "AccessGuard.h"
 
 namespace gradehub
@@ -19,32 +17,6 @@ namespace gradehub
 
 namespace
 {
-
-const RankRow *findRank(const RankingResult &ranking,
-                        const std::string &studentId)
-{
-    for (size_t i = 0; i < ranking.rows.size(); ++i)
-        if (ranking.rows[i].studentId == studentId)
-            return &ranking.rows[i];
-    return 0;
-}
-
-bool assessmentOrder(const AssessmentRow &a, const AssessmentRow &b)
-{
-    if (a.gpa != b.gpa)
-        return a.gpa > b.gpa;
-    if (a.rank != b.rank)
-        return a.rank < b.rank;
-    return a.studentId < b.studentId;
-}
-
-int topRankCutoff(int participantCount, double ratio)
-{
-    if (participantCount <= 0 || ratio <= 0.0)
-        return 0;
-    return static_cast<int>(
-        std::ceil(static_cast<double>(participantCount) * ratio - 1e-9));
-}
 
 double computeGradePointWithPolicy(int score, int fullMark, int passMark,
                                    const AcademicPolicy &policy)
@@ -62,6 +34,195 @@ double computeGradePointWithPolicy(int score, int fullMark, int passMark,
     if (percent >= policy.gpaBand1)
         return 1.0;
     return 0.0;
+}
+
+int topRankCutoff(int participantCount, double ratio)
+{
+    if (participantCount <= 0 || ratio <= 0.0)
+        return 0;
+    return static_cast<int>(
+        std::ceil(static_cast<double>(participantCount) * ratio - 1e-9));
+}
+
+bool examDateLess(const Exam &a, const Exam &b)
+{
+    if (a.getDate() != b.getDate())
+        return a.getDate() < b.getDate();
+    return a.getId() < b.getId();
+}
+
+std::string academicYearOf(const Exam &exam)
+{
+    const std::string &name = exam.getName();
+    const std::string marker = "学年";
+    size_t pos = name.find(marker);
+    if (pos != std::string::npos)
+        return name.substr(0, pos + marker.size());
+    return "";
+}
+
+std::vector<const Exam *> collectYearExams(const Repository &repo,
+                                           const Exam &selected)
+{
+    std::vector<const Exam *> exams;
+    std::string year = academicYearOf(selected);
+    if (year.empty())
+    {
+        exams.push_back(&selected);
+        return exams;
+    }
+
+    for (size_t i = 0; i < repo.data().exams.size(); ++i)
+    {
+        const Exam &exam = repo.data().exams[i];
+        if (academicYearOf(exam) == year)
+            exams.push_back(&exam);
+    }
+    std::sort(exams.begin(), exams.end(),
+              [](const Exam *left, const Exam *right) {
+                  if (left->getDate() != right->getDate())
+                      return left->getDate() < right->getDate();
+                  return left->getId() < right->getId();
+              });
+    return exams;
+}
+
+struct GradeSummary
+{
+    int courseCount;
+    int normalCount;
+    int absentCount;
+    int missingCount;
+    int failedCount;
+    double scoreSum;
+    double creditSum;
+    double pointSum;
+    double earnedCredits;
+
+    GradeSummary()
+        : courseCount(0), normalCount(0), absentCount(0), missingCount(0),
+          failedCount(0), scoreSum(0.0), creditSum(0.0), pointSum(0.0),
+          earnedCredits(0.0) {}
+
+    bool complete() const
+    {
+        return courseCount > 0 && missingCount == 0 && absentCount == 0;
+    }
+    double average() const
+    {
+        return normalCount > 0 ? scoreSum / static_cast<double>(normalCount)
+                               : 0.0;
+    }
+    double gpa() const
+    {
+        return creditSum > 0.0 ? pointSum / creditSum : 0.0;
+    }
+};
+
+GradeSummary summarizeStudent(const Repository &repo,
+                              const std::string &studentId,
+                              const std::vector<const Exam *> &exams,
+                              const AcademicPolicy &policy)
+{
+    GradeSummary summary;
+    for (size_t i = 0; i < exams.size(); ++i)
+    {
+        const Exam &exam = *exams[i];
+        const std::vector<std::string> &subjectIds = exam.getSubjectIds();
+        for (size_t k = 0; k < subjectIds.size(); ++k)
+        {
+            const Subject *subject = repo.findSubject(subjectIds[k]);
+            if (subject == 0)
+                continue;
+            ++summary.courseCount;
+
+            const ScoreRecord *record =
+                repo.findScore(studentId, exam.getId(), subjectIds[k]);
+            if (record == 0)
+            {
+                ++summary.missingCount;
+                continue;
+            }
+            if (!record->isNormal())
+            {
+                ++summary.absentCount;
+                continue;
+            }
+
+            ++summary.normalCount;
+            summary.scoreSum += record->getScore();
+            double point = computeGradePointWithPolicy(
+                record->getScore(), subject->getFullMark(),
+                subject->getPassMark(), policy);
+            summary.pointSum += point * subject->getCredit();
+            summary.creditSum += subject->getCredit();
+            if (record->getScore() < subject->getPassMark())
+                ++summary.failedCount;
+            else
+                summary.earnedCredits += subject->getCredit();
+        }
+    }
+    return summary;
+}
+
+std::vector<const Exam *> collectAllExams(const Repository &repo)
+{
+    std::vector<const Exam *> exams;
+    for (size_t i = 0; i < repo.data().exams.size(); ++i)
+        exams.push_back(&repo.data().exams[i]);
+    std::sort(exams.begin(), exams.end(),
+              [](const Exam *left, const Exam *right) {
+                  if (left->getDate() != right->getDate())
+                      return left->getDate() < right->getDate();
+                  return left->getId() < right->getId();
+              });
+    return exams;
+}
+
+void rankWarningsByAverage(const std::vector<WarningRow> &rows,
+                           std::vector<int> &ranks)
+{
+    ranks.assign(rows.size(), 0);
+    std::vector<size_t> order(rows.size());
+    for (size_t i = 0; i < order.size(); ++i)
+        order[i] = i;
+    std::stable_sort(order.begin(), order.end(), [&rows](size_t a, size_t b) {
+        return rows[a].semesterAverage > rows[b].semesterAverage;
+    });
+    int rank = 0;
+    double previous = 0.0;
+    for (size_t i = 0; i < order.size(); ++i)
+    {
+        if (i == 0 || rows[order[i]].semesterAverage != previous)
+        {
+            rank = static_cast<int>(i) + 1;
+            previous = rows[order[i]].semesterAverage;
+        }
+        ranks[order[i]] = rank;
+    }
+}
+
+void rankScholarshipsByYearGpa(const std::vector<ScholarshipRow> &rows,
+                               std::vector<int> &ranks)
+{
+    ranks.assign(rows.size(), 0);
+    std::vector<size_t> order(rows.size());
+    for (size_t i = 0; i < order.size(); ++i)
+        order[i] = i;
+    std::stable_sort(order.begin(), order.end(), [&rows](size_t a, size_t b) {
+        return rows[a].yearGpa > rows[b].yearGpa;
+    });
+    int rank = 0;
+    double previous = 0.0;
+    for (size_t i = 0; i < order.size(); ++i)
+    {
+        if (i == 0 || rows[order[i]].yearGpa != previous)
+        {
+            rank = static_cast<int>(i) + 1;
+            previous = rows[order[i]].yearGpa;
+        }
+        ranks[order[i]] = rank;
+    }
 }
 
 } // namespace
@@ -111,18 +272,13 @@ double AcademicService::scoreToGradePoint(int score, int fullMark,
                                        AcademicPolicy());
 }
 
-bool AcademicService::isFinalExam(const Exam &exam)
-{
-    return exam.getName().find("期末") != std::string::npos ||
-           toLowerAscii(exam.getId()).find("final") != std::string::npos;
-}
-
 WarningLevel AcademicService::evaluateWarning(double gpa, int failedCount,
                                               int rank,
                                               int participantCount) const
 {
     bool inBottomBand =
         participantCount > 0 && policy_.yellowBottomRatio > 0.0 &&
+        rank > 0 &&
         static_cast<double>(rank) >
             static_cast<double>(participantCount) *
                     (1.0 - policy_.yellowBottomRatio) +
@@ -162,7 +318,6 @@ ScholarshipLevel AcademicService::evaluateScholarship(
 }
 
 Result AcademicService::assessStudent(const SessionUser &user,
-                                      const std::string &examId,
                                       AcademicOverview &out) const
 {
     out = AcademicOverview();
@@ -173,91 +328,150 @@ Result AcademicService::assessStudent(const SessionUser &user,
     if (student == 0)
         return Result::fail("学生信息不存在: " + user.linkId);
     const ClassGroup *cls = repo_.findClass(student->getClassId());
-    const Exam *exam = repo_.findExam(examId);
     if (cls == 0)
         return Result::fail("学生所在班级不存在");
-    if (exam == 0)
-        return Result::fail("学期不存在: " + examId);
 
     out.studentId = student->getId();
     out.studentName = student->getName();
     out.classId = cls->getId();
     out.className = cls->getName();
-    out.examId = exam->getId();
-    out.examName = exam->getName();
 
-    double pointSum = 0.0;
-    double creditSum = 0.0;
-    bool complete = true;
-    const std::vector<std::string> &subjectIds = exam->getSubjectIds();
-    for (size_t i = 0; i < subjectIds.size(); ++i)
+    std::vector<const Exam *> exams = collectAllExams(repo_);
+    GradeSummary summary = summarizeStudent(repo_, student->getId(), exams,
+                                             policy_);
+
+    // 课程明细：全部学期，按学期顺序，每行保留所属学期。
+    for (size_t i = 0; i < exams.size(); ++i)
     {
-        const Subject *subject = repo_.findSubject(subjectIds[i]);
-        const ScoreRecord *record =
-            repo_.findScore(student->getId(), examId, subjectIds[i]);
-        if (subject == 0 || record == 0 || !record->isNormal())
+        const Exam &exam = *exams[i];
+        const std::vector<std::string> &subjectIds = exam.getSubjectIds();
+        for (size_t k = 0; k < subjectIds.size(); ++k)
         {
-            complete = false;
-            continue;
+            const Subject *subject = repo_.findSubject(subjectIds[k]);
+            if (subject == 0)
+                continue;
+
+            CourseAcademicRow row;
+            row.examId = exam.getId();
+            row.examName = exam.getName();
+            row.examDate = exam.getDate();
+            row.subjectId = subject->getId();
+            row.subjectName = subject->getName();
+            row.fullMark = subject->getFullMark();
+            row.passMark = subject->getPassMark();
+            row.credit = subject->getCredit();
+
+            const ScoreRecord *record =
+                repo_.findScore(student->getId(), exam.getId(),
+                                subjectIds[k]);
+            row.hasRecord = record != 0;
+            if (record == 0)
+            {
+                row.status = ScoreStatus::Normal;
+                row.score = 0;
+            }
+            else if (!record->isNormal())
+            {
+                row.status = ScoreStatus::Absent;
+                row.score = -1;
+            }
+            else
+            {
+                row.status = ScoreStatus::Normal;
+                row.score = record->getScore();
+                row.gradePoint = gradePointOf(record->getScore(),
+                                              subject->getFullMark(),
+                                              subject->getPassMark());
+                row.passed = record->getScore() >= subject->getPassMark();
+            }
+            out.courses.push_back(row);
         }
-
-        SubjectAcademicRow row;
-        row.subjectId = subject->getId();
-        row.subjectName = subject->getName();
-        row.score = record->getScore();
-        row.passMark = subject->getPassMark();
-
-        RankingResult ranking;
-        Result ranked =
-            rankings_.build(user, cls->getId(), examId, RankMetric::Subject,
-                            subject->getId(), SortOrder::Descending, ranking);
-        if (!ranked.success)
-            return ranked;
-        const RankRow *rankRow = findRank(ranking, student->getId());
-        if (rankRow != 0)
-            row.rank = rankRow->rank;
-        out.subjects.push_back(row);
-        double point = gradePointOf(record->getScore(), subject->getFullMark(),
-                                    subject->getPassMark());
-        pointSum += point * subject->getCredit();
-        creditSum += subject->getCredit();
     }
 
-    // 同一学期科目数恒定，总分与平均分名次严格一致，只需构建一次总分排名。
-    RankingResult totalRanking;
-    Result totalResult =
-        rankings_.build(user, cls->getId(), examId, RankMetric::Total, "",
-                        SortOrder::Descending, totalRanking);
-    if (!totalResult.success)
-        return totalResult;
+    out.complete = summary.complete();
+    out.gpa = summary.gpa();
+    out.average = summary.average();
+    out.totalCredits = summary.creditSum;
+    out.earnedCredits = summary.earnedCredits;
+    out.courseCount = summary.courseCount;
+    out.normalCount = summary.normalCount;
+    out.failedCount = summary.failedCount;
 
-    const RankRow *total = findRank(totalRanking, student->getId());
-    if (total != 0)
+    // 累计班级排名：只纳入全部学期课程均有正常成绩的同班学生。
+    std::vector<const Student *> students = repo_.studentsOfClass(cls->getId());
+    std::vector<std::pair<double, std::string> > gpaItems;
+    std::vector<std::pair<double, std::string> > averageItems;
+    for (size_t i = 0; i < students.size(); ++i)
     {
-        out.totalRank = total->rank;
-        out.averageRank = total->rank;
+        const Student *other = students[i];
+        GradeSummary otherSummary = summarizeStudent(
+            repo_, other->getId(), exams, policy_);
+        if (!otherSummary.complete())
+            continue;
+        gpaItems.push_back(
+            std::make_pair(otherSummary.gpa(), other->getId()));
+        averageItems.push_back(
+            std::make_pair(otherSummary.average(), other->getId()));
     }
-    out.participantCount = static_cast<int>(totalRanking.rows.size());
-    out.complete = complete && total != 0;
-    out.gpa = creditSum > 0.0 ? pointSum / creditSum : 0.0;
-    out.note = "按所选学期的课程成绩计算；绩点为各科 4.0 制分段值按学分加权"
-               "（Σ学分×绩点 / Σ学分）；排名复用班级 1、1、3 规则；"
-               "缺考或未录入不进入总分/平均分排名。";
+    out.participantCount = static_cast<int>(gpaItems.size());
+
+    std::stable_sort(gpaItems.begin(), gpaItems.end(),
+                     [](const std::pair<double, std::string> &a,
+                        const std::pair<double, std::string> &b) {
+                         return a.first > b.first;
+                     });
+    std::stable_sort(averageItems.begin(), averageItems.end(),
+                     [](const std::pair<double, std::string> &a,
+                        const std::pair<double, std::string> &b) {
+                         return a.first > b.first;
+                     });
+
+    int rank = 0;
+    double previous = 0.0;
+    for (size_t i = 0; i < gpaItems.size(); ++i)
+    {
+        if (i == 0 || gpaItems[i].first != previous)
+        {
+            rank = static_cast<int>(i) + 1;
+            previous = gpaItems[i].first;
+        }
+        if (gpaItems[i].second == student->getId())
+            out.gpaRank = rank;
+    }
+    rank = 0;
+    previous = 0.0;
+    for (size_t i = 0; i < averageItems.size(); ++i)
+    {
+        if (i == 0 || averageItems[i].first != previous)
+        {
+            rank = static_cast<int>(i) + 1;
+            previous = averageItems[i].first;
+        }
+        if (averageItems[i].second == student->getId())
+            out.averageRank = rank;
+    }
+
+    out.note = "绩点为全部学期正常课程成绩按学分加权累计计算"
+               "（Σ学分×绩点 / Σ学分）；课程明细按学期列出；"
+               "累计排名只纳入全部学期课程均有正常成绩的同班学生；"
+               "缺考/未录入不计入绩点。";
     return Result::ok();
 }
 
-Result AcademicService::assessClass(const SessionUser &user,
-                                    const std::string &classId,
-                                    const std::string &examId,
-                                    AssessmentBoard &out) const
+Result AcademicService::assessWarning(const SessionUser &user,
+                                      const std::string &classId,
+                                      const std::string &examId,
+                                      WarningBoard &out) const
 {
-    out = AssessmentBoard();
+    out = WarningBoard();
     Result accessResult =
         access::requireTeacherOrAdminForClass(repo_, user, classId);
     if (!accessResult.success)
         return accessResult;
 
     const ClassGroup *cls = repo_.findClass(classId);
+    if (cls == 0)
+        return Result::fail("班级不存在: " + classId);
     const Exam *exam = repo_.findExam(examId);
     if (exam == 0)
         return Result::fail("学期不存在: " + examId);
@@ -267,75 +481,149 @@ Result AcademicService::assessClass(const SessionUser &user,
     out.examId = exam->getId();
     out.examName = exam->getName();
 
-    RankingResult ranking;
-    Result ranked =
-        rankings_.build(user, classId, examId, RankMetric::Total, "",
-                        SortOrder::Descending, ranking);
-    if (!ranked.success)
-        return ranked;
-    out.participantCount = static_cast<int>(ranking.rows.size());
-
+    std::vector<const Exam *> selectedExam(1, exam);
     std::vector<const Student *> students = repo_.studentsOfClass(classId);
     for (size_t i = 0; i < students.size(); ++i)
     {
         const Student *student = students[i];
-        double pointSum = 0.0;
-        double creditSum = 0.0;
-        int failedCount = 0;
-        std::string reason;
-        const std::vector<std::string> &subjectIds = exam->getSubjectIds();
-
-        for (size_t k = 0; k < subjectIds.size(); ++k)
+        GradeSummary semester = summarizeStudent(
+            repo_, student->getId(), selectedExam, policy_);
+        if (!semester.complete())
         {
-            const Subject *subject = repo_.findSubject(subjectIds[k]);
-            const ScoreRecord *record =
-                repo_.findScore(student->getId(), examId, subjectIds[k]);
-            std::string subjectName =
-                subject != 0 ? subject->getName() : subjectIds[k];
-            if (subject == 0 || record == 0 || !record->isNormal())
-            {
-                if (!reason.empty())
-                    reason += "、";
-                reason += subjectName + (record == 0 ? "未录入" : "缺考");
-                continue;
-            }
-
-            double point = gradePointOf(record->getScore(), subject->getFullMark(),
-                                        subject->getPassMark());
-            pointSum += point * subject->getCredit();
-            creditSum += subject->getCredit();
-            if (record->getScore() < subject->getPassMark())
-                ++failedCount;
-        }
-
-        const RankRow *rankRow = findRank(ranking, student->getId());
-        if (!reason.empty() || rankRow == 0)
-        {
-            if (reason.empty())
-                reason = "缺少可比较的综合排名";
             out.excluded.push_back(student->getName() + "（" +
-                                   student->getId() + "）：" + reason);
+                                   student->getId() +
+                                   "）：学期成绩不齐（缺考/未录入）");
             continue;
         }
 
-        AssessmentRow row;
+        WarningRow row;
         row.studentId = student->getId();
         row.studentName = student->getName();
-        row.gpa = creditSum > 0.0 ? pointSum / creditSum : 0.0;
-        row.failedCount = failedCount;
-        row.rank = rankRow->rank;
-        row.warning = evaluateWarning(row.gpa, failedCount, row.rank,
-                                      out.participantCount);
-        row.scholarship = evaluateScholarship(row.gpa, failedCount, row.rank,
-                                              out.participantCount);
+        row.semesterAverage = semester.average();
+        row.semesterGpa = semester.gpa();
+        row.failedCount = semester.failedCount;
         out.rows.push_back(row);
     }
 
-    std::stable_sort(out.rows.begin(), out.rows.end(), assessmentOrder);
-    out.note = "按所选学期的课程成绩评定，绩点按学分加权（Σ学分×绩点/Σ学分），"
-               "仅纳入所有课程均有正常成绩的学生。红色预警："
-               "挂科≥3 或绩点<1.0；橙色：挂科=2 或绩点<2.0；黄色：挂科=1、"
-               "绩点<2.5 或排名处于后 20%。奖学金要求无挂科，按绩点与班级排名分档。";
+    out.participantCount = static_cast<int>(out.rows.size());
+    std::vector<int> ranks;
+    rankWarningsByAverage(out.rows, ranks);
+    for (size_t i = 0; i < out.rows.size(); ++i)
+    {
+        WarningRow &row = out.rows[i];
+        row.semesterRank = ranks[i];
+        row.warning = evaluateWarning(row.semesterGpa, row.failedCount,
+                                      row.semesterRank, out.participantCount);
+    }
+
+    std::stable_sort(out.rows.begin(), out.rows.end(),
+                     [](const WarningRow &a, const WarningRow &b) {
+                         if (a.semesterRank != b.semesterRank)
+                             return a.semesterRank < b.semesterRank;
+                         if (a.semesterGpa != b.semesterGpa)
+                             return a.semesterGpa > b.semesterGpa;
+                         return a.studentId < b.studentId;
+                     });
+
+    std::ostringstream note;
+    note << "学业预警按所选学期评定；仅纳入该学期所有课程均有正常成绩的学生，"
+         << "缺考/未录入单列。红色预警：学期挂科≥"
+         << policy_.redFailedCount << " 或绩点<" << policy_.redGpaThreshold
+         << "；橙色：挂科=" << policy_.orangeFailedCount << " 或绩点<"
+         << policy_.orangeGpaThreshold << "；黄色：挂科="
+         << policy_.yellowFailedCount << "、绩点<"
+         << policy_.yellowGpaThreshold << " 或学期排名处于后 "
+         << static_cast<int>(policy_.yellowBottomRatio * 100 + 0.5)
+         << "%。";
+    out.note = note.str();
+    return Result::ok();
+}
+
+Result AcademicService::assessScholarship(const SessionUser &user,
+                                          const std::string &classId,
+                                          const std::string &examId,
+                                          ScholarshipBoard &out) const
+{
+    out = ScholarshipBoard();
+    Result accessResult =
+        access::requireTeacherOrAdminForClass(repo_, user, classId);
+    if (!accessResult.success)
+        return accessResult;
+
+    const ClassGroup *cls = repo_.findClass(classId);
+    if (cls == 0)
+        return Result::fail("班级不存在: " + classId);
+    const Exam *exam = repo_.findExam(examId);
+    if (exam == 0)
+        return Result::fail("学期不存在: " + examId);
+
+    out.classId = cls->getId();
+    out.className = cls->getName();
+    out.examId = exam->getId();
+    out.examName = exam->getName();
+    out.academicYear = academicYearOf(*exam);
+    if (out.academicYear.empty())
+        out.academicYear = exam->getName();
+
+    std::vector<const Exam *> yearExams = collectYearExams(repo_, *exam);
+    std::vector<const Student *> students = repo_.studentsOfClass(classId);
+    for (size_t i = 0; i < students.size(); ++i)
+    {
+        const Student *student = students[i];
+        GradeSummary year = summarizeStudent(repo_, student->getId(),
+                                             yearExams, policy_);
+        if (!year.complete())
+        {
+            out.excluded.push_back(student->getName() + "（" +
+                                   student->getId() +
+                                   "）：学年成绩不齐（缺考/未录入）");
+            continue;
+        }
+
+        ScholarshipRow row;
+        row.studentId = student->getId();
+        row.studentName = student->getName();
+        row.yearAverage = year.average();
+        row.yearGpa = year.gpa();
+        row.failedCount = year.failedCount;
+        out.rows.push_back(row);
+    }
+
+    out.participantCount = static_cast<int>(out.rows.size());
+    std::vector<int> ranks;
+    rankScholarshipsByYearGpa(out.rows, ranks);
+    for (size_t i = 0; i < out.rows.size(); ++i)
+    {
+        ScholarshipRow &row = out.rows[i];
+        row.yearRank = ranks[i];
+        row.scholarship = evaluateScholarship(
+            row.yearGpa, row.failedCount, row.yearRank, out.participantCount);
+    }
+
+    std::stable_sort(out.rows.begin(), out.rows.end(),
+                     [](const ScholarshipRow &a, const ScholarshipRow &b) {
+                         if (a.yearRank != b.yearRank)
+                             return a.yearRank < b.yearRank;
+                         if (a.yearGpa != b.yearGpa)
+                             return a.yearGpa > b.yearGpa;
+                         return a.studentId < b.studentId;
+                     });
+
+    std::ostringstream note;
+    note << "奖学金按 " << out.academicYear
+         << " 全部学期累计评定；仅纳入学年所有课程均有正常成绩的学生，"
+         << "缺考/未录入单列。要求学年无挂科，按学年绩点与学年排名分档："
+         << "一等奖学金绩点≥" << policy_.firstScholarshipGpa
+         << " 且排名前 "
+         << static_cast<int>(policy_.firstScholarshipTopRatio * 100 + 0.5)
+         << "%，二等奖学金绩点≥" << policy_.secondScholarshipGpa
+         << " 且排名前 "
+         << static_cast<int>(policy_.secondScholarshipTopRatio * 100 + 0.5)
+         << "%，三等奖学金绩点≥" << policy_.thirdScholarshipGpa
+         << " 且排名前 "
+         << static_cast<int>(policy_.thirdScholarshipTopRatio * 100 + 0.5)
+         << "%。";
+    out.note = note.str();
     return Result::ok();
 }
 

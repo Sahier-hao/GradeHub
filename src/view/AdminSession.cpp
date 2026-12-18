@@ -1039,9 +1039,9 @@ bool AdminSession::handleScoreData()
 bool AdminSession::handleCompare()
 {
     std::string examId, subjectId;
-    if (!chooseAnySubject(subjectId))
+    if (!chooseExam(examId))
         return true;
-    if (!chooseExamForSubject(subjectId, "选择学期", examId))
+    if (!chooseSubjectForExam(examId, true, subjectId))
         return true;
 
     std::vector<ClassCompareRow> rows;
@@ -1053,29 +1053,11 @@ bool AdminSession::handleCompare()
         return true;
     }
 
-    std::cout << padRight("班级", 16) << padRight("人数", 6) << padRight("实考", 6)
-              << padRight("平均分", 10) << padRight("及格率", 10)
-              << padRight("优秀率", 10) << padRight("最高", 8) << "最低\n";
-    printRule('-');
-    for (size_t i = 0; i < rows.size(); ++i)
-    {
-        const ClassCompareRow &row = rows[i];
-        std::cout << padRight(row.className, 16)
-                  << padRight(std::to_string(row.studentCount), 6)
-                  << padRight(std::to_string(row.participantCount), 6)
-                  << padRight(row.hasScores ? formatFixed(row.average, 2) : "—",
-                              10)
-                  << padRight(row.hasScores ? formatFixed(row.passRate, 1) + "%"
-                                            : "—",
-                              10)
-                  << padRight(row.hasScores
-                                  ? formatFixed(row.excellentRate * 100, 1) + "%"
-                                  : "—",
-                              10)
-                  << padRight(row.hasScores ? formatFixed(row.highest, 0) : "—", 8)
-                  << (row.hasScores ? formatFixed(row.lowest, 0) : "—") << "\n";
-    }
-    std::cout << "共 " << rows.size() << " 个班级，按平均分降序。\n";
+    const Exam *exam = repo_.findExam(examId);
+    const Subject *subject =
+        subjectId.empty() ? 0 : repo_.findSubject(subjectId);
+    printClassCompare(rows, exam != 0 ? exam->getName() : examId,
+                      subject != 0 ? subject->getName() : "");
     return true;
 }
 
@@ -1148,7 +1130,7 @@ bool AdminSession::handleScreen()
     if (!readLine("关键字（学号/姓名，空=不限）: ", input))
         return true;
     filter.keyword = trimText(input);
-    if (!readLine("状态 normal/absent/missing（空=全部）: ", input))
+    if (!readLine("状态 normal/absent/missing/failed/passed（空=全部）: ", input))
         return true;
     filter.status = toLowerAscii(trimText(input));
     if (!readLine("最低分（空=0）: ", input))
@@ -1224,6 +1206,7 @@ bool AdminSession::handleScreen()
                   << "\n";
     }
     std::cout << "共 " << rows.size() << " 条。\n";
+    printScreenSummary(ScreenService::summarize(rows));
     if (keys.empty())
     {
         std::cout << "排序：默认（班级 → 学号 → 学期 → 课程）\n";

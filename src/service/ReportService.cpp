@@ -71,12 +71,11 @@ Result ReportService::generateDistribution(const SessionUser &user,
 
 Result ReportService::generateTrend(const SessionUser &user,
                                     const std::string &classId,
-                                    const std::string &subjectId,
                                     const std::string &studentId,
                                     std::string &outPath) const
 {
     ClassTrend classTrend;
-    Result computed = trends_.classTrend(user, classId, subjectId, classTrend);
+    Result computed = trends_.classTrend(user, classId, classTrend);
     if (!computed.success)
         return computed;
 
@@ -84,7 +83,7 @@ Result ReportService::generateTrend(const SessionUser &user,
     bool hasStudent = !studentId.empty();
     if (hasStudent)
     {
-        Result studentResult = trends_.studentTrend(user, studentId, subjectId,
+        Result studentResult = trends_.studentTrend(user, studentId,
                                                     studentTrend);
         if (!studentResult.success)
             return studentResult;
@@ -107,7 +106,7 @@ Result ReportService::generateTrend(const SessionUser &user,
     if (first != 0 && last != 0 && first->examId != last->examId)
     {
         Result progressResult = trends_.progressBoard(
-            user, classId, subjectId, first->examId, last->examId, progress);
+            user, classId, first->examId, last->examId, progress);
         hasProgress = progressResult.success;
     }
 
@@ -116,8 +115,7 @@ Result ReportService::generateTrend(const SessionUser &user,
         return Result::fail("无法创建报表目录: " + error);
 
     std::string base = reportDir_ + "/成绩趋势_" +
-                       sanitizeFileName(classTrend.className) + "_" +
-                       sanitizeFileName(classTrend.subjectName);
+                       sanitizeFileName(classTrend.className);
     if (hasStudent)
         base += "_" + sanitizeFileName(studentTrend.studentName);
     base += "_" + reporthtml::nowStamp();
