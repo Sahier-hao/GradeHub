@@ -19,8 +19,8 @@ std::string StudentSession::roleTitle() const
 void StudentSession::printMenu() const
 {
     std::cout << "【学业查询】\n";
-    std::cout << "  1. 查看成绩（按学期查看该学期课程、总分与平均分）\n";
-    std::cout << "  2. 查看个人成绩趋势（按学期整体）\n";
+    std::cout << "  1. 查看成绩\n";
+    std::cout << "  2. 查看个人成绩趋势\n";
     std::cout << "  3. 查看个人信息\n";
     std::cout << "  4. 查看累计绩点与班级排名\n";
     std::cout << "【导出与账号】\n";

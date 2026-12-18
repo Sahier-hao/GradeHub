@@ -23,21 +23,21 @@ void TeacherSession::printMenu() const
 {
     std::cout << "【成绩录入】\n";
     std::cout << "  1. 录入 / 修正成绩\n";
-    std::cout << "  6. 标记 / 取消缺考\n";
-    std::cout << " 11. 批量导入本班成绩（TXT）\n";
+    std::cout << "  2. 标记 / 取消缺考\n";
+    std::cout << "  3. 批量导入本班成绩\n";
     std::cout << "【统计分析】\n";
-    std::cout << "  2. 刷新排名（总分 / 平均分 / 单科，升降序）\n";
-    std::cout << "  3. 班级统计（平均、最高、最低、及格率、五档分布）\n";
-    std::cout << "  4. 生成可视化报表（饼图 + 分数段柱状图）\n";
-    std::cout << "  5. 趋势与进步榜（个人 / 班级 / 两个学期对比）\n";
-    std::cout << "  9. 学业预警（按学期）\n";
-    std::cout << " 12. 多条件组合筛选（多列排序）\n";
-    std::cout << " 13. 任教班级横向对比\n";
-    std::cout << " 14. 奖学金评定（按学年）\n";
+    std::cout << "  4. 刷新排名\n";
+    std::cout << "  5. 班级统计\n";
+    std::cout << "  6. 生成可视化报表\n";
+    std::cout << "  7. 趋势与进步榜\n";
+    std::cout << "  8. 学业预警\n";
+    std::cout << "  9. 多条件组合筛选\n";
+    std::cout << " 10. 任教班级横向对比\n";
+    std::cout << " 11. 奖学金评定\n";
     std::cout << "【班级与账号】\n";
-    std::cout << "  7. 学生信息查询 / 检索 / 编辑\n";
-    std::cout << "  8. 批量导出班级数据\n";
-    std::cout << " 10. 修改登录密码\n";
+    std::cout << " 12. 学生信息查询 / 检索 / 编辑\n";
+    std::cout << " 13. 批量导出班级数据\n";
+    std::cout << " 14. 修改登录密码\n";
     std::cout << "  0. 退出登录\n";
 }
 
@@ -48,31 +48,31 @@ bool TeacherSession::handle(int choice)
     case 1:
         return handleScoreEntry();
     case 2:
-        return handleRanking();
-    case 3:
-        return handleStatistics();
-    case 4:
-        return handleReport();
-    case 5:
-        return handleTrends();
-    case 6:
         return handleAbsence();
-    case 7:
-        return handleStudentManagement();
-    case 8:
-        return handleExports();
-    case 9:
-        return handleWarning();
-    case 10:
-        return handlePasswordChange();
-    case 11:
+    case 3:
         return handleBatchImport();
-    case 12:
+    case 4:
+        return handleRanking();
+    case 5:
+        return handleStatistics();
+    case 6:
+        return handleReport();
+    case 7:
+        return handleTrends();
+    case 8:
+        return handleWarning();
+    case 9:
         return handleScreen();
-    case 13:
+    case 10:
         return handleCompare();
-    case 14:
+    case 11:
         return handleScholarship();
+    case 12:
+        return handleStudentManagement();
+    case 13:
+        return handleExports();
+    case 14:
+        return handlePasswordChange();
     default:
         std::cout << "无效选项。\n";
         return true;

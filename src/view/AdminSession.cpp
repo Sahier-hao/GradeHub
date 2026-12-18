@@ -36,20 +36,20 @@ std::string AdminSession::roleTitle() const
 void AdminSession::printMenu() const
 {
     std::cout << "【账号管理】\n";
-    std::cout << "  1. 账号列表（全部 / 按角色）\n";
-    std::cout << "  2. 新建账号（单个 / 批量初始化）\n";
+    std::cout << "  1. 账号列表\n";
+    std::cout << "  2. 新建账号\n";
     std::cout << "  3. 重置账号密码\n";
-    std::cout << "  4. 启用 / 禁用账号（支持批量）\n";
-    std::cout << "  5. 删除账号（支持批量）\n";
+    std::cout << "  4. 启用 / 禁用账号\n";
+    std::cout << "  5. 删除账号\n";
     std::cout << "  6. 修改本人密码\n";
     std::cout << "【数据与备份】\n";
-    std::cout << "  8. 数据管理（班级 / 学生 / 课程 / 学期 / 教师 / 成绩）\n";
-    std::cout << " 10. 批量导入导出（成绩 TXT / 五类数据 TXT）\n";
-    std::cout << " 12. 数据备份与恢复\n";
+    std::cout << "  7. 数据管理\n";
+    std::cout << "  8. 批量导入导出\n";
+    std::cout << "  9. 数据备份与恢复\n";
     std::cout << "【统计、筛选与审计】\n";
-    std::cout << "  9. 多班级横向对比\n";
-    std::cout << " 11. 多条件组合筛选（多列排序）\n";
-    std::cout << "  7. 操作日志（检索 / 导出 / 清空）\n";
+    std::cout << " 10. 多班级横向对比\n";
+    std::cout << " 11. 多条件组合筛选\n";
+    std::cout << " 12. 操作日志\n";
     std::cout << "  0. 退出登录\n";
 }
 
@@ -70,17 +70,17 @@ bool AdminSession::handle(int choice)
     case 6:
         return handleChangeOwnPassword();
     case 7:
-        return handleLogs();
-    case 8:
         return handleDataAdmin();
-    case 9:
-        return handleCompare();
-    case 10:
+    case 8:
         return handleBatch();
+    case 9:
+        return handleBackups();
+    case 10:
+        return handleCompare();
     case 11:
         return handleScreen();
     case 12:
-        return handleBackups();
+        return handleLogs();
     default:
         std::cout << "无效选项。\n";
         return true;

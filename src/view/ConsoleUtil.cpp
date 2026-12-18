@@ -395,7 +395,7 @@ void printStatistics(const SubjectStatistics &stats)
 
 void printStudentTrend(const StudentTrend &trend)
 {
-    printHeader("个人成绩趋势（按学期整体）");
+    printHeader("个人成绩趋势");
     std::cout << "学生：" << trend.studentName << "（" << trend.studentId
               << "）    班级：" << trend.className << "\n\n";
 
@@ -426,7 +426,7 @@ void printStudentTrend(const StudentTrend &trend)
 
 void printClassTrend(const ClassTrend &trend)
 {
-    printHeader("班级成绩趋势（按学期整体）");
+    printHeader("班级成绩趋势");
     std::cout << "班级：" << trend.className << "\n\n";
 
     std::cout << padRight("学期", 36) << padRight("日期", 14)
@@ -450,7 +450,7 @@ void printClassTrend(const ClassTrend &trend)
 
 void printProgressBoard(const ProgressBoard &board)
 {
-    printHeader("进步榜（按学期整体）");
+    printHeader("进步榜");
     std::cout << "班级：" << board.className << "\n";
     std::cout << "对比：" << board.previousExamName << " → "
               << board.currentExamName << "\n\n";
@@ -520,7 +520,7 @@ void printStudentList(const std::vector<const Student *> &students,
 
 void printAcademicOverview(const AcademicOverview &overview)
 {
-    printHeader("个人学业数据（累计绩点）");
+    printHeader("个人学业数据");
     std::cout << "学生：" << overview.studentName << "（" << overview.studentId
               << "）    班级：" << overview.className << "\n\n";
 
@@ -604,7 +604,7 @@ void printWarningBoard(const WarningBoard &board)
 
 void printScholarshipBoard(const ScholarshipBoard &board)
 {
-    printHeader("奖学金评定（按学年）");
+    printHeader("奖学金评定");
     std::cout << "班级：" << board.className << "    学期：" << board.examName
               << "\n评定学年：" << board.academicYear
               << "    可评定人数：" << board.participantCount << "\n\n";
