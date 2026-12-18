@@ -43,6 +43,8 @@ protected:
     bool handlePasswordChange() const;
     // 按课程批量导入：可选生成模板或导入文件，导入前预检并确认。
     bool handleCourseImport();
+    // 按课程批量录入：按名单顺序逐个输入，输入后立即保存。
+    bool handleCourseBatchEntry();
     bool chooseClass(std::string &classId);
     bool chooseExam(std::string &examId);
     bool chooseAcademicYear(std::string &academicYear);

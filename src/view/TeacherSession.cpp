@@ -23,7 +23,7 @@ void TeacherSession::printMenu() const
     std::cout << "【成绩录入】\n";
     std::cout << "  1. 成绩录入与修改\n";
     std::cout << "  2. 标记 / 取消缺考\n";
-    std::cout << "  3. 按课程批量导入成绩\n";
+    std::cout << "  3. 批量录入本班成绩\n";
     std::cout << "【统计分析】\n";
     std::cout << "  4. 刷新排名\n";
     std::cout << "  5. 班级统计\n";
@@ -683,7 +683,7 @@ bool TeacherSession::handleScholarship()
 
 bool TeacherSession::handleBatchImport()
 {
-    return handleCourseImport();
+    return handleCourseBatchEntry();
 }
 
 bool TeacherSession::handleScreen()

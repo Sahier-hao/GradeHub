@@ -114,6 +114,108 @@ bool UserSession::handlePasswordChange() const
     return true;
 }
 
+bool UserSession::handleCourseBatchEntry()
+{
+    std::string classId, subjectId;
+    if (!chooseClass(classId))
+        return true;
+    if (!chooseAnySubject(subjectId))
+        return true;
+
+    const ClassGroup *cls = repo_.findClass(classId);
+    const Subject *subject = repo_.findSubject(subjectId);
+    const Exam *exam = repo_.findExamForSubject(subjectId);
+    if (cls == 0 || subject == 0 || exam == 0)
+    {
+        std::cout << "班级、课程或学期数据异常，无法批量录入。\n";
+        return true;
+    }
+
+    printHeader("批量录入本班成绩");
+    std::cout << "班级：" << cls->getName() << "    课程：" << subject->getName()
+              << "    学期：" << exam->getName() << "\n";
+    printRoster(classId, exam->getId(), subjectId);
+    std::cout << "\n按名单顺序逐个录入：输入 0-100 的成绩；输入“缺考”标记缺考；"
+                 "直接回车跳过；输入 q 结束。\n";
+
+    std::vector<const Student *> students = repo_.studentsOfClass(classId);
+    int saved = 0;
+    int skipped = 0;
+    bool finished = false;
+    for (size_t i = 0; i < students.size() && !finished; ++i)
+    {
+        const Student *student = students[i];
+        const ScoreRecord *record =
+            repo_.findScore(student->getId(), exam->getId(), subjectId);
+        std::string current = "未录入";
+        if (record != 0)
+            current = record->isNormal()
+                          ? "当前 " + std::to_string(record->getScore()) + " 分"
+                          : "当前 缺考";
+
+        while (true)
+        {
+            std::cout << "\n[" << (i + 1) << "/" << students.size() << "] "
+                      << student->getName() << "（" << student->getId()
+                      << "）  " << current << "\n";
+            std::string input;
+            if (!readLine("新成绩（0-100，回车跳过，输入缺考，q 结束）: ",
+                          input))
+                return false;
+            input = trimText(input);
+            if (input.empty())
+            {
+                ++skipped;
+                break;
+            }
+            std::string lower = toLowerAscii(input);
+            if (lower == "q" || input == "退出" || input == "结束")
+            {
+                finished = true;
+                break;
+            }
+            if (lower == "缺考" || lower == "absent")
+            {
+                Result result = grades_.setAbsent(
+                    user_, classId, exam->getId(), student->getId(), subjectId,
+                    true);
+                if (!result.success)
+                {
+                    std::cout << "保存失败：" << result.message << "\n";
+                    continue;
+                }
+                std::cout << result.message << "\n";
+                ++saved;
+                break;
+            }
+
+            int score = 0;
+            if (!parseInteger(input, score) || score < 0 || score > 100)
+            {
+                std::cout << "输入无效：请输入 0-100 的成绩、缺考、回车跳过或 "
+                             "q 结束。\n";
+                continue;
+            }
+            Result result = grades_.setScore(
+                user_, classId, exam->getId(), student->getId(), subjectId,
+                score);
+            if (!result.success)
+            {
+                std::cout << "保存失败：" << result.message << "\n";
+                continue;
+            }
+            std::cout << result.message << "\n";
+            ++saved;
+            break;
+        }
+    }
+
+    std::cout << "\n批量录入结束：保存 " << saved << " 条，跳过 " << skipped
+              << " 人。\n";
+    printRoster(classId, exam->getId(), subjectId);
+    return true;
+}
+
 bool UserSession::handleCourseImport()
 {
     std::string classId, subjectId;
@@ -167,10 +269,20 @@ bool UserSession::handleCourseImport()
             if (!result.success)
                 std::cout << "模板生成失败：" << result.message << "\n";
             else
+            {
                 std::cout << result.message << "\n"
                           << "请打开模板，把“分数”列的【请在此填分数】替换成成绩；"
                              "状态列保持【可留空】即可。\n"
-                          << "填写后选择 2 导入该文件。\n";
+                          << "填写后按 Ctrl+S 保存，再选择 2 导入该文件。\n";
+                if (isInteractiveStdin())
+                {
+                    std::string answer;
+                    if (readLine("是否现在打开模板编辑？(y/N): ", answer) &&
+                        (toLowerAscii(trimText(answer)) == "y" ||
+                         toLowerAscii(trimText(answer)) == "yes"))
+                        fileio::openInBrowser(path);
+                }
+            }
             continue;
         }
 
@@ -188,6 +300,14 @@ bool UserSession::handleCourseImport()
         if (!preview.success)
         {
             std::cout << "预检失败：" << preview.message << "\n";
+            if (isInteractiveStdin())
+            {
+                std::string answer;
+                if (readLine("是否现在打开该文件检查？(y/N): ", answer) &&
+                    (toLowerAscii(trimText(answer)) == "y" ||
+                     toLowerAscii(trimText(answer)) == "yes"))
+                    fileio::openInBrowser(path);
+            }
             continue;
         }
 

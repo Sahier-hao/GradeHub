@@ -299,6 +299,7 @@ Result ImportService::previewCourseScores(const SessionUser &actor,
         content = content.substr(3);
 
     std::set<std::string> seenStudents;
+    int skippedRows = 0;
     bool hasHeader = false;
     int idxStudent = 0;
     int idxName = -1;
@@ -407,7 +408,10 @@ Result ImportService::previewCourseScores(const SessionUser &actor,
             statusToken.clear();
         // 整行未填写（分数和状态都为空）时跳过。
         if (scoreToken.empty() && statusToken.empty())
+        {
+            ++skippedRows;
             continue;
+        }
 
         CourseImportRow row;
         row.line = lineNo;
@@ -476,7 +480,13 @@ Result ImportService::previewCourseScores(const SessionUser &actor,
     }
 
     if (out.empty())
+    {
+        if (skippedRows > 0)
+            return Result::fail(
+                "导入文件中没有已填写的成绩：请把“分数”列的【请在此填分数】"
+                "替换成成绩，按 Ctrl+S 保存后再导入");
         return Result::fail("导入文件没有可用的数据行");
+    }
     return Result::ok();
 }
 
@@ -561,6 +571,7 @@ Result ImportService::writeCourseImportTemplate(const SessionUser &actor,
         << "# 【重要】请把“分数”列的“【请在此填分数】”替换成 0-100 的成绩。\n"
         << "# 状态列保持“【可留空】”即可；缺考把状态改成“缺考”或“absent”。\n"
         << "# 示例：20260001\t学生甲\t81\t【可留空】\n"
+        << "# 填写完成后请按 Ctrl+S 保存文件，再回到程序选择 2 导入。\n"
         << "# 下面的当前成绩仅供参考，不需要填写，导入时会忽略。\n"
         << "# 当前成绩参考：\n";
 

@@ -25,7 +25,7 @@ Sahier-hao · 2987966997@qq.com
 | （四）3 | 操作日志：登录/成绩/账号/报表/日志导出留痕，按角色检索、导出、权限化清空 | 管理员菜单 12 |
 | （三）3 | 全量数据管理：班级/学生/课程/学期的增删改，引用检查与保存失败回滚 | 管理员菜单 7 |
 | （五）3 | 多班级横向对比：按学期整体（全部课程）或指定课程对比平均分、平均绩点、及格率、优秀率 | 管理员菜单 10 / 教师菜单 10 |
-| （四）1 | 按课程批量导入成绩（TXT 整批校验）+ 批量导出五类数据（按类型分目录） | 管理员菜单 8 / 教师菜单 3 |
+| （四）1 | 文件批量导入成绩（TXT 整批校验）+ 批量导出五类数据（按类型分目录） | 管理员菜单 8；教师菜单 3 为按名单批量录入 |
 | （五）4 | 多条件组合筛选：班级/学期/课程/分数段/关键字/正常/缺考/未录入/及格/不及格 + 多列排序与结果汇总 | 管理员菜单 11 / 教师菜单 9 |
 | 四.3 | 全量数据备份与完整性校验恢复（7 张表快照与原子还原） | 管理员菜单 9 |
 
@@ -42,7 +42,7 @@ Sahier-hao · 2987966997@qq.com
 | （二）6 | 教师批量导出学生信息、全科成绩、排名和统计报表 | 教师菜单 13 |
 | （五）2 | 学业预警按入学以来累计挂科学分、奖学金按学年分开评定 | 教师菜单 8 / 11 |
 
-补充接入：教师端也开放了批量导入本班成绩（菜单 3）、多条件组合筛选（菜单 9）、任教班级横向对比（菜单 10）与奖学金评定（菜单 11）；管理员菜单 7 补齐教师维护与成绩删除/清空。
+补充接入：教师端也开放了批量录入本班成绩（菜单 3，按名单顺序直接输入）、多条件组合筛选（菜单 9）、任教班级横向对比（菜单 10）与奖学金评定（菜单 11）；管理员菜单 7 补齐教师维护与成绩删除/清空。
 
 
 ## 编译与运行
@@ -58,7 +58,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 # 运行（使用仓库内 data/ 与 reports/）
 powershell -ExecutionPolicy Bypass -File scripts\run.ps1
 
-# 验收测试（368 项）
+# 验收测试（369 项）
 powershell -ExecutionPolicy Bypass -File scripts\test.ps1
 
 # 自动演示（使用 build/demo-run/，不改 data/）
@@ -67,7 +67,10 @@ powershell -ExecutionPolicy Bypass -File scripts\demo.ps1
 # 连续录入演示（使用 build/entry-demo/，不改 data/）
 powershell -ExecutionPolicy Bypass -File scripts\demo-entry.ps1
 
-# 批量导入演示（使用 build/import-demo/，不改 data/）
+# 按名单批量录入演示（使用 build/batch-demo/，不改 data/）
+powershell -ExecutionPolicy Bypass -File scripts\demo-batch.ps1
+
+# 管理员文件批量导入演示（使用 build/import-demo/，不改 data/）
 powershell -ExecutionPolicy Bypass -File scripts\demo-import.ps1
 ```
 
@@ -143,7 +146,7 @@ src/
   view/            ConsoleApp、ServiceContext、UserSession、StudentSession、
                    TeacherSession、AdminSession
   data/            DemoData
-tests/             acceptance.cpp（368 项检查）
+tests/             acceptance.cpp（369 项检查）
 logs/              操作日志和个人登录记录
 reports/           运行期生成的 HTML（默认不提交）
 exports/           按业务类别分目录导出的带 BOM UTF-8 TXT（默认不提交）
@@ -179,11 +182,12 @@ build/             编译产物与临时测试数据（不提交）
 
 - `docs/接口契约.md`：组内公共接口、文件格式、权限矩阵、待联调接口。
 - `docs/实验复用说明.md`：原实验文件/函数 → 新代码位置、保留/修改/原因/验证。
-- `docs/验收记录.md`：368 项测试、功能验收表、实际数字。
+- `docs/验收记录.md`：369 项测试、功能验收表、实际数字。
 - `docs/演示步骤.md`：账号、菜单路径、预期结果。
 - `docs/连续录入演示.md`：连续录入多名未录入学生的流程与脚本说明。
-- `docs/批量导入演示.md`：批量导入流程、示例文件格式与校验规则。
-- `docs/samples/批量导入示例.txt`：可直接用于批量导入的 5 列示例成绩文件。
+- `docs/批量录入演示.md`：教师按名单顺序批量录入的流程与演示脚本。
+- `docs/批量导入演示.md`：管理员文件批量导入流程、示例文件格式与校验规则。
+- `docs/samples/批量导入示例.txt`：可直接用于文件批量导入的 3 列示例成绩文件。
 - `docs/实验来源与Agent改造说明.md`：原实验人工版/AI 版路径、哈希与 Agent 改造标注。
 - `docs/综合实践报告.md` / `.docx`：按报告模板整理的个人部分。
 - `docs/samples/`：修正前/修正后分布报表、趋势报表及截图。

@@ -1064,7 +1064,7 @@ bool AdminSession::handleCompare()
 bool AdminSession::handleBatch()
 {
     int action = 0;
-    std::cout << "  1. 按课程批量导入成绩（TXT）\n";
+    std::cout << "  1. 从文件批量导入成绩（TXT）\n";
     std::cout << "  2. 批量导出五类数据（TXT）\n";
     std::cout << "  0. 返回\n";
     if (!readIntInRange("请选择操作: ", 0, 2, action))

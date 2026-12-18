@@ -2017,6 +2017,18 @@ int main()
                   contains(misplacedPreview.message, "状态列不能填分数"),
               "分数误填到状态列时给出明确提示");
 
+        const std::string unfilledFile = root + "/course-import-unfilled.txt";
+        fileio::writeFile(unfilledFile,
+                          "学号\t姓名\t分数\t状态\n"
+                          "20260013\t学生辛\t【请在此填分数】\t【可留空】\n",
+                          error);
+        std::vector<CourseImportRow> unfilledRows;
+        Result unfilledPreview = courseImporter.previewCourseScores(
+            importTeacher, "C2602", "S_MATH", unfilledFile, unfilledRows);
+        check(!unfilledPreview.success &&
+                  contains(unfilledPreview.message, "Ctrl+S"),
+              "所有行仍未填写时提示保存后再导入");
+
         const std::string reorderFile = root + "/course-import-reordered.txt";
         fileio::writeFile(reorderFile,
                           "姓名\t分数\t状态\t学号\n"
