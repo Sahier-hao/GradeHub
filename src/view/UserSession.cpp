@@ -168,11 +168,14 @@ bool UserSession::handleCourseImport()
                 std::cout << "模板生成失败：" << result.message << "\n";
             else
                 std::cout << result.message << "\n"
-                          << "在“分数”列填写成绩后，选择 2 导入该文件。\n";
+                          << "请打开模板，把“分数”列的【请在此填分数】替换成成绩；"
+                             "状态列保持【可留空】即可。\n"
+                          << "填写后选择 2 导入该文件。\n";
             continue;
         }
 
         std::string path;
+        std::cout << "请确认已把模板“分数”列的【请在此填分数】替换成成绩。\n";
         if (!readLine("导入文件路径: ", path))
             return false;
         path = trimText(path);
