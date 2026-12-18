@@ -1946,6 +1946,80 @@ int main()
               "已有成绩可以直接修改");
     }
 
+    // ---------- 18. 按课程批量导入 ----------
+    {
+        const std::string importDir = root + "/course-import";
+        TextDataStore importStore(importDir);
+        Repository importRepo(importStore);
+        demo::seed(importRepo.data());
+        check(importRepo.save(error), "按课程导入测试数据保存成功");
+        GradeService importGrades(importRepo);
+        ImportService courseImporter(importRepo, importGrades);
+        SessionUser importTeacher("t001", Role::Teacher, "t001", "王老师");
+        SessionUser importTeacher2("t002", Role::Teacher, "t002", "李老师");
+
+        const std::string importFile = root + "/course-import.txt";
+        fileio::writeFile(importFile,
+                          "\xEF\xBB\xBF"
+                          "学号\t分数\t状态\n"
+                          "20260013\t61\tnormal\n"
+                          "20260014\t90\tnormal\n"
+                          "20260012\t缺考\tabsent\n",
+                          error);
+        std::vector<CourseImportRow> previewRows;
+        Result preview = courseImporter.previewCourseScores(
+            importTeacher, "C2602", "S_MATH", importFile, previewRows);
+        check(preview.success && previewRows.size() == 3 &&
+                  previewRows[0].studentId == "20260013" &&
+                  previewRows[0].hasCurrent &&
+                  previewRows[0].currentScore == 59 &&
+                  previewRows[1].studentId == "20260014" &&
+                  !previewRows[1].hasCurrent &&
+                  previewRows[2].studentId == "20260012" &&
+                  previewRows[2].currentScore == 80,
+              "按课程导入预检：显示当前成绩并区分新增/修改");
+
+        const std::string templateFile = root + "/course-import-template.txt";
+        Result templateResult = courseImporter.writeCourseImportTemplate(
+            importTeacher, "C2602", "S_MATH", templateFile);
+        std::string templateText = readText(templateFile);
+        check(templateResult.success &&
+                  contains(templateText, "学号\t姓名\t分数\t状态\t当前成绩") &&
+                  contains(templateText, "学生壬") &&
+                  contains(templateText, "未录入"),
+              "按课程导入模板包含学号、姓名和当前成绩参考列");
+
+        int importCount = 0;
+        std::string importReport;
+        Result courseImport = courseImporter.importCourseScores(
+            importTeacher, "C2602", "S_MATH", importFile, importCount,
+            importReport);
+        check(courseImport.success && importCount == 3 &&
+                  contains(importReport, "软件2602") &&
+                  contains(importReport, "高等数学") &&
+                  importRepo.findScore("20260013", "E_T1", "S_MATH") != 0 &&
+                  importRepo.findScore("20260013", "E_T1", "S_MATH")->getScore() ==
+                      61 &&
+                  importRepo.findScore("20260014", "E_T1", "S_MATH")->getScore() ==
+                      90 &&
+                  importRepo.findScore("20260012", "E_T1", "S_MATH")->getStatus() ==
+                      ScoreStatus::Absent,
+              "按课程批量导入：正常成绩与缺考一次写入");
+
+        const std::string wrongFile = root + "/course-import-wrong.txt";
+        fileio::writeFile(wrongFile, "20260001\t80\n", error);
+        check(!courseImporter
+                   .importCourseScores(importTeacher, "C2602", "S_MATH",
+                                       wrongFile, importCount, importReport)
+                   .success,
+              "按课程导入拒绝其他班级学生");
+        check(!courseImporter
+                   .importCourseScores(importTeacher2, "C2602", "S_MATH",
+                                       importFile, importCount, importReport)
+                   .success,
+              "教师不能按课程导入未任教班级");
+    }
+
     std::cout << "\n========================================\n";
     std::cout << "验收检查：" << gChecks << " 项，失败 " << gFailures << " 项\n";
     std::cout << "========================================\n";

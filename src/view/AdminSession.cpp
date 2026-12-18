@@ -1064,7 +1064,7 @@ bool AdminSession::handleCompare()
 bool AdminSession::handleBatch()
 {
     int action = 0;
-    std::cout << "  1. 批量导入成绩（TXT）\n";
+    std::cout << "  1. 按课程批量导入成绩（TXT）\n";
     std::cout << "  2. 批量导出五类数据（TXT）\n";
     std::cout << "  0. 返回\n";
     if (!readIntInRange("请选择操作: ", 0, 2, action))
@@ -1077,21 +1077,7 @@ bool AdminSession::handleBatch()
 
     if (action == 1)
     {
-        std::string path, defaultExam;
-        if (!readLine("导入文件路径: ", path))
-            return true;
-        if (!readLine("默认学期编号（3 列文件必填，4/5 列可留空）: ", defaultExam))
-            return true;
-        int count = 0;
-        std::string report;
-        Result result = importer_.importScores(user_, trimText(path),
-                                               trimText(defaultExam), count,
-                                               report);
-        if (result.success)
-            std::cout << report << "\n";
-        else
-            std::cout << "导入失败：" << result.message << "\n";
-        return true;
+        return handleCourseImport();
     }
 
     std::string examId;

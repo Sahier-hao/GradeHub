@@ -247,4 +247,251 @@ Result ImportService::importScores(const SessionUser &actor,
     return Result::ok(report);
 }
 
+Result ImportService::previewCourseScores(const SessionUser &actor,
+                                           const std::string &classId,
+                                           const std::string &subjectId,
+                                           const std::string &path,
+                                           std::vector<CourseImportRow> &out) const
+{
+    out.clear();
+    if (!actor.isAdmin() && !actor.isTeacher())
+        return Result::fail("越权：仅教师或管理员可以批量导入成绩");
+    const ClassGroup *cls = repo_.findClass(classId);
+    if (cls == 0)
+        return Result::fail("班级不存在：" + classId);
+    const Subject *subject = repo_.findSubject(subjectId);
+    if (subject == 0)
+        return Result::fail("课程不存在：" + subjectId);
+    const Exam *exam = repo_.findExamForSubject(subjectId);
+    if (exam == 0)
+        return Result::fail("该课程尚未分配到学期：" + subjectId);
+    if (!actor.isAdmin())
+    {
+        const Teacher *teacher = repo_.findTeacher(actor.linkId);
+        if (teacher == 0 || !teacher->teaches(classId))
+            return Result::fail("越权：不能导入未任教班级的成绩");
+    }
+    if (!fileio::pathExists(path))
+        return Result::fail("导入文件不存在：" + path);
+
+    std::string content;
+    std::string error;
+    if (!fileio::readFile(path, content, error))
+        return Result::fail("导入文件读取失败：" + error);
+    if (hasUtf8Bom(content))
+        content = content.substr(3);
+
+    std::set<std::string> seenStudents;
+    std::istringstream input(content);
+    std::string line;
+    int lineNo = 0;
+    while (std::getline(input, line))
+    {
+        ++lineNo;
+        std::string trimmed = trimText(line);
+        if (trimmed.empty() || trimmed[0] == '#')
+            continue;
+
+        char delimiter = trimmed.find('\t') != std::string::npos ? '\t' : ',';
+        std::vector<std::string> raw = splitLine(trimmed, delimiter);
+        std::vector<std::string> fields;
+        for (size_t i = 0; i < raw.size(); ++i)
+            fields.push_back(trimText(raw[i]));
+
+        if (fields.empty() || fields[0] == "学号" || fields[0] == "studentId")
+            continue;
+        if (fields.size() < 2 || fields.size() > 5)
+            return Result::fail(
+                lineError(lineNo, "列数非法（需要 2-5 列：学号 分数 [状态]）"));
+
+        std::string studentName;
+        std::string scoreToken;
+        std::string statusToken;
+        if (fields.size() == 2)
+        {
+            scoreToken = fields[1];
+        }
+        else if (fields.size() == 3)
+        {
+            scoreToken = fields[1];
+            statusToken = fields[2];
+        }
+        else
+        {
+            studentName = fields[1];
+            scoreToken = fields[2];
+            statusToken = fields[3];
+        }
+
+        // 模板里整行未填写（分数和状态都为空）时跳过。
+        if (scoreToken.empty() && statusToken.empty())
+            continue;
+
+        CourseImportRow row;
+        row.line = lineNo;
+        row.studentId = fields[0];
+        row.studentName = studentName;
+        if (row.studentId.empty())
+            return Result::fail(lineError(lineNo, "学号不能为空"));
+
+        bool statusAbsent = false;
+        if (!statusToken.empty())
+        {
+            std::string status = toLowerAscii(statusToken);
+            if (status == "normal" || status == "正常")
+            {
+                if (!parseScore(scoreToken, row.score))
+                    return Result::fail(
+                        lineError(lineNo, "分数非法（应为 0-100 整数）"));
+            }
+            else if (status == "absent" || status == "缺考")
+            {
+                statusAbsent = true;
+            }
+            else
+            {
+                return Result::fail(
+                    lineError(lineNo, "状态非法（应为 normal/absent）"));
+            }
+        }
+        else if (scoreToken == "缺考" || scoreToken == "absent")
+        {
+            statusAbsent = true;
+        }
+        else if (!parseScore(scoreToken, row.score))
+        {
+            return Result::fail(
+                lineError(lineNo, "分数非法（应为 0-100 整数或缺考）"));
+        }
+        row.absent = statusAbsent;
+
+        if (seenStudents.find(row.studentId) != seenStudents.end())
+            return Result::fail(lineError(lineNo, "同一学生在文件中重复"));
+        seenStudents.insert(row.studentId);
+
+        const Student *student = repo_.findStudent(row.studentId);
+        if (student == 0)
+            return Result::fail(
+                lineError(row.line, "学号不存在：" + row.studentId));
+        if (student->getClassId() != classId)
+            return Result::fail(lineError(row.line, "该学生不属于所选班级"));
+        if (!row.studentName.empty() && row.studentName != student->getName())
+            return Result::fail(lineError(row.line, "姓名与学号不匹配"));
+        row.studentName = student->getName();
+
+        const ScoreRecord *current =
+            repo_.findScore(row.studentId, exam->getId(), subjectId);
+        row.hasCurrent = current != 0;
+        row.currentNormal = current != 0 && current->isNormal();
+        row.currentScore = row.currentNormal ? current->getScore() : 0;
+
+        out.push_back(row);
+    }
+
+    if (out.empty())
+        return Result::fail("导入文件没有可用的数据行");
+    return Result::ok();
+}
+
+Result ImportService::importCourseScores(const SessionUser &actor,
+                                         const std::string &classId,
+                                         const std::string &subjectId,
+                                         const std::string &path,
+                                         int &importedCount,
+                                         std::string &report)
+{
+    importedCount = 0;
+    report.clear();
+
+    std::vector<CourseImportRow> rows;
+    Result preview = previewCourseScores(actor, classId, subjectId, path, rows);
+    if (!preview.success)
+        return preview;
+
+    const ClassGroup *cls = repo_.findClass(classId);
+    const Subject *subject = repo_.findSubject(subjectId);
+    const Exam *exam = repo_.findExamForSubject(subjectId);
+    if (cls == 0 || subject == 0 || exam == 0)
+        return Result::fail("班级、课程或学期数据异常");
+
+    RepositoryData snapshot = repo_.data();
+    for (size_t i = 0; i < rows.size(); ++i)
+    {
+        const CourseImportRow &row = rows[i];
+        Result result = row.absent
+                            ? grades_.setAbsent(actor, classId, exam->getId(),
+                                                row.studentId, subjectId, true)
+                            : grades_.setScore(actor, classId, exam->getId(),
+                                               row.studentId, subjectId,
+                                               row.score);
+        if (!result.success)
+        {
+            repo_.data() = snapshot;
+            std::string restoreError;
+            repo_.save(restoreError);
+            logEvent(actor, "批量导入", path, "失败", result.message);
+            return Result::fail(lineError(row.line, result.message));
+        }
+    }
+
+    importedCount = static_cast<int>(rows.size());
+    std::ostringstream oss;
+    oss << "批量导入完成：成功 " << importedCount << " 行（" << cls->getName()
+        << " / " << subject->getName() << "）";
+    report = oss.str();
+    logEvent(actor, "批量导入", path, "成功", report);
+    return Result::ok(report);
+}
+
+Result ImportService::writeCourseImportTemplate(const SessionUser &actor,
+                                                const std::string &classId,
+                                                const std::string &subjectId,
+                                                const std::string &path) const
+{
+    if (!actor.isAdmin() && !actor.isTeacher())
+        return Result::fail("越权：仅教师或管理员可以生成导入模板");
+    const ClassGroup *cls = repo_.findClass(classId);
+    if (cls == 0)
+        return Result::fail("班级不存在：" + classId);
+    const Subject *subject = repo_.findSubject(subjectId);
+    if (subject == 0)
+        return Result::fail("课程不存在：" + subjectId);
+    const Exam *exam = repo_.findExamForSubject(subjectId);
+    if (exam == 0)
+        return Result::fail("该课程尚未分配到学期：" + subjectId);
+    if (!actor.isAdmin())
+    {
+        const Teacher *teacher = repo_.findTeacher(actor.linkId);
+        if (teacher == 0 || !teacher->teaches(classId))
+            return Result::fail("越权：不能为未任教班级生成模板");
+    }
+
+    std::ostringstream oss;
+    oss << "# GradeHub 按课程批量导入模板\n"
+        << "# 班级：" << cls->getName() << "\n"
+        << "# 课程：" << subject->getName() << "    学期：" << exam->getName()
+        << "\n"
+        << "# 在“分数”列填写 0-100 的整数；缺考写“缺考”；整行不填会跳过。\n"
+        << "# “状态”列可留空；normal=正常，absent=缺考；“当前成绩”列仅供参考。\n"
+        << "学号\t姓名\t分数\t状态\t当前成绩\n";
+
+    std::vector<const Student *> students = repo_.studentsOfClass(classId);
+    for (size_t i = 0; i < students.size(); ++i)
+    {
+        const ScoreRecord *record = repo_.findScore(
+            students[i]->getId(), exam->getId(), subjectId);
+        std::string current = "未录入";
+        if (record != 0)
+            current = record->isNormal() ? std::to_string(record->getScore())
+                                         : "缺考";
+        oss << students[i]->getId() << '\t' << students[i]->getName()
+            << "\t\t\t" << current << "\n";
+    }
+
+    std::string error;
+    if (!fileio::writeFile(path, ensureUtf8Bom(oss.str()), error))
+        return Result::fail("模板写入失败：" + error);
+    return Result::ok("导入模板已生成: " + path);
+}
+
 } // namespace gradehub

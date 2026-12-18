@@ -41,6 +41,8 @@ protected:
 
     void printSessionHeader() const;
     bool handlePasswordChange() const;
+    // 按课程批量导入：可选生成模板或导入文件，导入前预检并确认。
+    bool handleCourseImport();
     bool chooseClass(std::string &classId);
     bool chooseExam(std::string &examId);
     bool chooseAcademicYear(std::string &academicYear);

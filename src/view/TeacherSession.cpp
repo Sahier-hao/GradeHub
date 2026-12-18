@@ -23,7 +23,7 @@ void TeacherSession::printMenu() const
     std::cout << "【成绩录入】\n";
     std::cout << "  1. 成绩录入与修改\n";
     std::cout << "  2. 标记 / 取消缺考\n";
-    std::cout << "  3. 批量导入本班成绩\n";
+    std::cout << "  3. 按课程批量导入成绩\n";
     std::cout << "【统计分析】\n";
     std::cout << "  4. 刷新排名\n";
     std::cout << "  5. 班级统计\n";
@@ -683,21 +683,7 @@ bool TeacherSession::handleScholarship()
 
 bool TeacherSession::handleBatchImport()
 {
-    std::string path, defaultExam;
-    if (!readLine("导入文件路径: ", path))
-        return true;
-    if (!readLine("默认学期编号（3 列文件必填，4/5 列可留空）: ", defaultExam))
-        return true;
-
-    int count = 0;
-    std::string report;
-    Result result = importer_.importScores(user_, trimText(path),
-                                           trimText(defaultExam), count, report);
-    if (result.success)
-        std::cout << report << "\n";
-    else
-        std::cout << "导入失败：" << result.message << "\n";
-    return true;
+    return handleCourseImport();
 }
 
 bool TeacherSession::handleScreen()

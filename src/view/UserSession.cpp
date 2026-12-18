@@ -114,6 +114,145 @@ bool UserSession::handlePasswordChange() const
     return true;
 }
 
+bool UserSession::handleCourseImport()
+{
+    std::string classId, subjectId;
+    if (!chooseClass(classId))
+        return true;
+    if (!chooseAnySubject(subjectId))
+        return true;
+
+    const ClassGroup *cls = repo_.findClass(classId);
+    const Subject *subject = repo_.findSubject(subjectId);
+    const Exam *exam = repo_.findExamForSubject(subjectId);
+    if (cls == 0 || subject == 0 || exam == 0)
+    {
+        std::cout << "班级、课程或学期数据异常，无法导入。\n";
+        return true;
+    }
+
+    while (true)
+    {
+        printHeader("按课程批量导入成绩");
+        std::cout << "班级：" << cls->getName() << "    课程：" << subject->getName()
+                  << "    学期：" << exam->getName() << "\n";
+        std::cout << "  1. 生成导入模板\n"
+                  << "  2. 导入填好的成绩文件\n"
+                  << "  0. 返回\n";
+        int choice = 0;
+        if (!readIntInRange("请选择: ", 0, 2, choice))
+            return false;
+        if (choice == 0)
+        {
+            skipNextPause_ = true;
+            return true;
+        }
+
+        if (choice == 1)
+        {
+            std::string dir = logs_.exportDir() + "/导入模板";
+            std::string error;
+            if (!fileio::ensureDirectory(dir, error))
+            {
+                std::cout << "无法创建模板目录：" << error << "\n";
+                continue;
+            }
+            std::string path = dir + "/成绩导入模板_" +
+                               sanitizeFileName(cls->getName()) + "_" +
+                               sanitizeFileName(subject->getName()) + "_" +
+                               formatNowStamp() + ".txt";
+            Result result =
+                importer_.writeCourseImportTemplate(user_, classId, subjectId,
+                                                    path);
+            if (!result.success)
+                std::cout << "模板生成失败：" << result.message << "\n";
+            else
+                std::cout << result.message << "\n"
+                          << "在“分数”列填写成绩后，选择 2 导入该文件。\n";
+            continue;
+        }
+
+        std::string path;
+        if (!readLine("导入文件路径: ", path))
+            return false;
+        path = trimText(path);
+        if (path.empty())
+            continue;
+
+        std::vector<CourseImportRow> rows;
+        Result preview =
+            importer_.previewCourseScores(user_, classId, subjectId, path, rows);
+        if (!preview.success)
+        {
+            std::cout << "预检失败：" << preview.message << "\n";
+            continue;
+        }
+
+        std::cout << "\n导入预检（" << cls->getName() << " / "
+                  << subject->getName() << "）：\n";
+        std::cout << padRight("行号", 6) << padRight("学号", 12)
+                  << padRight("姓名", 12) << padRight("当前", 10)
+                  << padRight("新成绩", 10) << "操作\n";
+        int newCount = 0;
+        int updateCount = 0;
+        int absentCount = 0;
+        for (size_t i = 0; i < rows.size(); ++i)
+        {
+            const CourseImportRow &row = rows[i];
+            std::string currentText = "未录入";
+            if (row.hasCurrent)
+                currentText = row.currentNormal
+                                  ? formatFixed(row.currentScore, 0)
+                                  : "缺考";
+            std::string newText =
+                row.absent ? "缺考" : formatFixed(row.score, 0);
+            std::string action;
+            if (row.absent)
+            {
+                action = row.hasCurrent && !row.currentNormal ? "保持缺考"
+                                                              : "标记缺考";
+                ++absentCount;
+            }
+            else if (row.hasCurrent)
+            {
+                action = "修改";
+                ++updateCount;
+            }
+            else
+            {
+                action = "新增";
+                ++newCount;
+            }
+            std::cout << padRight(std::to_string(row.line), 6)
+                      << padRight(row.studentId, 12)
+                      << padRight(row.studentName, 12)
+                      << padRight(currentText, 10) << padRight(newText, 10)
+                      << action << "\n";
+        }
+        std::cout << "共 " << rows.size() << " 行：新增 " << newCount
+                  << "、修改 " << updateCount << "、缺考 " << absentCount
+                  << "\n";
+
+        int confirm = 0;
+        if (!readIntInRange("确认导入？1 导入 / 0 取消: ", 0, 1, confirm))
+            return false;
+        if (confirm == 0)
+            continue;
+
+        int count = 0;
+        std::string report;
+        Result imported = importer_.importCourseScores(
+            user_, classId, subjectId, path, count, report);
+        if (!imported.success)
+            std::cout << "导入失败：" << imported.message << "\n";
+        else
+        {
+            std::cout << report << "\n";
+            printRoster(classId, exam->getId(), subjectId);
+        }
+    }
+}
+
 bool UserSession::chooseClass(std::string &classId)
 {
     std::vector<const ClassGroup *> visible;
