@@ -1984,26 +1984,26 @@ int main()
             importTeacher, "C2602", "S_MATH", templateFile);
         std::string templateText = readText(templateFile);
         check(templateResult.success &&
-                  contains(templateText, "学号\t分数") &&
+                  contains(templateText, "20260013 学生辛：") &&
                   contains(templateText, "当前成绩参考") &&
                   contains(templateText, "学生壬") &&
                   contains(templateText, "未录入") &&
-                  contains(templateText, "20260013\t【请在此填分数】"),
-              "按课程导入模板只保留学号和分数两列，占位文字标明填写位置");
+                  contains(templateText, "示例：20260001 学生甲：81"),
+              "按课程导入模板带姓名和冒号，当前成绩放在注释中参考");
 
         const std::string placeholderFile = root + "/course-import-placeholder.txt";
         fileio::writeFile(placeholderFile,
-                          "学号\t分数\n"
-                          "20260013\t【请在此填分数】\n"
-                          "20260014\t88\n",
+                          "20260013 学生辛：\n"
+                          "20260014 学生壬：88\n",
                           error);
         std::vector<CourseImportRow> placeholderRows;
         Result placeholderPreview = courseImporter.previewCourseScores(
             importTeacher, "C2602", "S_MATH", placeholderFile, placeholderRows);
         check(placeholderPreview.success && placeholderRows.size() == 1 &&
                   placeholderRows[0].studentId == "20260014" &&
+                  placeholderRows[0].studentName == "学生壬" &&
                   placeholderRows[0].score == 88,
-              "模板占位符不当作成绩，未填写的行自动跳过");
+              "冒号后填写的成绩生效，未填写的行自动跳过");
 
         const std::string misplacedFile = root + "/course-import-misplaced.txt";
         fileio::writeFile(misplacedFile,
@@ -2019,8 +2019,7 @@ int main()
 
         const std::string unfilledFile = root + "/course-import-unfilled.txt";
         fileio::writeFile(unfilledFile,
-                          "学号\t姓名\t分数\t状态\n"
-                          "20260013\t学生辛\t【请在此填分数】\t【可留空】\n",
+                          "20260013 学生辛：\n",
                           error);
         std::vector<CourseImportRow> unfilledRows;
         Result unfilledPreview = courseImporter.previewCourseScores(

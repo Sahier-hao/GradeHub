@@ -315,90 +315,127 @@ Result ImportService::previewCourseScores(const SessionUser &actor,
         if (trimmed.empty() || trimmed[0] == '#')
             continue;
 
-        char delimiter = trimmed.find('\t') != std::string::npos ? '\t' : ',';
-        std::vector<std::string> raw = splitLine(trimmed, delimiter);
-        std::vector<std::string> fields;
-        for (size_t i = 0; i < raw.size(); ++i)
-            fields.push_back(trimText(raw[i]));
-
-        if (fields.empty())
-            continue;
-
-        // 有表头时按列名识别，列顺序可以调整；无表头时按列位置读取。
-        bool isHeader = false;
-        for (size_t i = 0; i < fields.size(); ++i)
-        {
-            if (fields[i] == "学号" ||
-                toLowerAscii(fields[i]) == "studentid")
-            {
-                isHeader = true;
-                break;
-            }
-        }
-        if (isHeader)
-        {
-            hasHeader = true;
-            idxStudent = -1;
-            idxName = -1;
-            idxScore = -1;
-            idxStatus = -1;
-            for (size_t i = 0; i < fields.size(); ++i)
-            {
-                std::string lower = toLowerAscii(fields[i]);
-                if (fields[i] == "学号" || lower == "studentid")
-                    idxStudent = static_cast<int>(i);
-                else if (fields[i] == "姓名" || lower == "name")
-                    idxName = static_cast<int>(i);
-                else if (fields[i] == "分数" || fields[i] == "成绩" ||
-                         lower == "score")
-                    idxScore = static_cast<int>(i);
-                else if (fields[i] == "状态" || lower == "status")
-                    idxStatus = static_cast<int>(i);
-            }
-            if (idxStudent < 0 || idxScore < 0)
-                return Result::fail(
-                    lineError(lineNo, "表头必须包含“学号”和“分数”列"));
-            continue;
-        }
-
-        if (!hasHeader && (fields.size() < 2 || fields.size() > 5))
-            return Result::fail(
-                lineError(lineNo, "列数非法（需要 2-5 列：学号 分数 [状态]）"));
-
+        std::string studentId;
         std::string studentName;
         std::string scoreToken;
         std::string statusToken;
-        std::string studentId;
-        if (hasHeader)
+        bool colonFormat = false;
+
+        // 模板的一行格式：学号 姓名：成绩，冒号后可直接填成绩或缺考。
+        size_t asciiColon = trimmed.find(':');
+        size_t cnColon = trimmed.find("：");
+        size_t colonPos = std::string::npos;
+        size_t colonLen = 1;
+        if (asciiColon != std::string::npos &&
+            (cnColon == std::string::npos || asciiColon < cnColon))
         {
-            if (idxStudent >= static_cast<int>(fields.size()) ||
-                idxScore >= static_cast<int>(fields.size()))
-                return Result::fail(
-                    lineError(lineNo, "列数与表头不一致"));
-            studentId = fields[static_cast<size_t>(idxStudent)];
-            scoreToken = fields[static_cast<size_t>(idxScore)];
-            if (idxName >= 0 && idxName < static_cast<int>(fields.size()))
-                studentName = fields[static_cast<size_t>(idxName)];
-            if (idxStatus >= 0 && idxStatus < static_cast<int>(fields.size()))
-                statusToken = fields[static_cast<size_t>(idxStatus)];
+            colonPos = asciiColon;
+            colonLen = 1;
         }
-        else if (fields.size() == 2)
+        else if (cnColon != std::string::npos)
         {
-            studentId = fields[0];
-            scoreToken = fields[1];
+            colonPos = cnColon;
+            colonLen = 3;
         }
-        else if (fields.size() == 3)
+        if (colonPos != std::string::npos)
         {
-            studentId = fields[0];
-            scoreToken = fields[1];
-            statusToken = fields[2];
+            std::string left = trimText(trimmed.substr(0, colonPos));
+            scoreToken = trimText(trimmed.substr(colonPos + colonLen));
+            size_t sep = left.find_first_of(" \t");
+            if (sep == std::string::npos)
+                studentId = left;
+            else
+            {
+                studentId = trimText(left.substr(0, sep));
+                studentName = trimText(left.substr(sep + 1));
+            }
+            colonFormat = true;
         }
-        else
+
+        if (!colonFormat)
         {
-            studentId = fields[0];
-            studentName = fields[1];
-            scoreToken = fields[2];
-            statusToken = fields[3];
+            char delimiter =
+                trimmed.find('\t') != std::string::npos ? '\t' : ',';
+            std::vector<std::string> raw = splitLine(trimmed, delimiter);
+            std::vector<std::string> fields;
+            for (size_t i = 0; i < raw.size(); ++i)
+                fields.push_back(trimText(raw[i]));
+
+            if (fields.empty())
+                continue;
+
+            // 有表头时按列名识别，列顺序可以调整；无表头时按列位置读取。
+            bool isHeader = false;
+            for (size_t i = 0; i < fields.size(); ++i)
+            {
+                if (fields[i] == "学号" ||
+                    toLowerAscii(fields[i]) == "studentid")
+                {
+                    isHeader = true;
+                    break;
+                }
+            }
+            if (isHeader)
+            {
+                hasHeader = true;
+                idxStudent = -1;
+                idxName = -1;
+                idxScore = -1;
+                idxStatus = -1;
+                for (size_t i = 0; i < fields.size(); ++i)
+                {
+                    std::string lower = toLowerAscii(fields[i]);
+                    if (fields[i] == "学号" || lower == "studentid")
+                        idxStudent = static_cast<int>(i);
+                    else if (fields[i] == "姓名" || lower == "name")
+                        idxName = static_cast<int>(i);
+                    else if (fields[i] == "分数" || fields[i] == "成绩" ||
+                             lower == "score")
+                        idxScore = static_cast<int>(i);
+                    else if (fields[i] == "状态" || lower == "status")
+                        idxStatus = static_cast<int>(i);
+                }
+                if (idxStudent < 0 || idxScore < 0)
+                    return Result::fail(
+                        lineError(lineNo, "表头必须包含“学号”和“分数”列"));
+                continue;
+            }
+
+            if (!hasHeader && (fields.size() < 2 || fields.size() > 5))
+                return Result::fail(lineError(
+                    lineNo, "列数非法（需要 2-5 列：学号 分数 [状态]）"));
+
+            if (hasHeader)
+            {
+                if (idxStudent >= static_cast<int>(fields.size()) ||
+                    idxScore >= static_cast<int>(fields.size()))
+                    return Result::fail(
+                        lineError(lineNo, "列数与表头不一致"));
+                studentId = fields[static_cast<size_t>(idxStudent)];
+                scoreToken = fields[static_cast<size_t>(idxScore)];
+                if (idxName >= 0 && idxName < static_cast<int>(fields.size()))
+                    studentName = fields[static_cast<size_t>(idxName)];
+                if (idxStatus >= 0 && idxStatus < static_cast<int>(fields.size()))
+                    statusToken = fields[static_cast<size_t>(idxStatus)];
+            }
+            else if (fields.size() == 2)
+            {
+                studentId = fields[0];
+                scoreToken = fields[1];
+            }
+            else if (fields.size() == 3)
+            {
+                studentId = fields[0];
+                scoreToken = fields[1];
+                statusToken = fields[2];
+            }
+            else
+            {
+                studentId = fields[0];
+                studentName = fields[1];
+                scoreToken = fields[2];
+                statusToken = fields[3];
+            }
         }
 
         // 模板中的占位文字视为未填写。
@@ -483,8 +520,8 @@ Result ImportService::previewCourseScores(const SessionUser &actor,
     {
         if (skippedRows > 0)
             return Result::fail(
-                "导入文件中没有已填写的成绩：请把“分数”列的【请在此填分数】"
-                "替换成成绩，按 Ctrl+S 保存后再导入");
+                "导入文件中没有已填写的成绩：请在每行冒号后填写成绩"
+                "（缺考写“缺考”），按 Ctrl+S 保存后再导入");
         return Result::fail("导入文件没有可用的数据行");
     }
     return Result::ok();
@@ -568,9 +605,9 @@ Result ImportService::writeCourseImportTemplate(const SessionUser &actor,
         << "# 班级：" << cls->getName() << "\n"
         << "# 课程：" << subject->getName() << "    学期：" << exam->getName()
         << "\n"
-        << "# 【重要】只改第二列：把“【请在此填分数】”替换成 0-100 的成绩。\n"
-        << "# 不要改学号；缺考就把该行第二列写成“缺考”；整行不改会自动跳过。\n"
-        << "# 示例：20260001\t81\n"
+        << "# 【重要】在每行冒号后直接填写 0-100 的成绩；缺考就写“缺考”。\n"
+        << "# 不用改学号、姓名；不填的行会自动跳过。\n"
+        << "# 示例：20260001 学生甲：81\n"
         << "# 填写完成后请按 Ctrl+S 保存文件，再回到程序选择 2 导入。\n"
         << "# 下面的当前成绩仅供参考，不需要填写，导入时会忽略。\n"
         << "# 当前成绩参考：\n";
@@ -588,9 +625,9 @@ Result ImportService::writeCourseImportTemplate(const SessionUser &actor,
             << "：" << current << "\n";
     }
 
-    oss << "学号\t分数\n";
     for (size_t i = 0; i < students.size(); ++i)
-        oss << students[i]->getId() << "\t【请在此填分数】\n";
+        oss << students[i]->getId() << ' ' << students[i]->getName()
+            << "：\n";
 
     std::string error;
     if (!fileio::writeFile(path, ensureUtf8Bom(oss.str()), error))
