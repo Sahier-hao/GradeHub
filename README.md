@@ -63,6 +63,12 @@ powershell -ExecutionPolicy Bypass -File scripts\test.ps1
 
 # 自动演示（使用 build/demo-run/，不改 data/）
 powershell -ExecutionPolicy Bypass -File scripts\demo.ps1
+
+# 连续录入演示（使用 build/entry-demo/，不改 data/）
+powershell -ExecutionPolicy Bypass -File scripts\demo-entry.ps1
+
+# 批量导入演示（使用 build/import-demo/，不改 data/）
+powershell -ExecutionPolicy Bypass -File scripts\demo-import.ps1
 ```
 
 首次运行若 `data/` 为空，程序会自动播种演示数据；也可以手动：
@@ -175,6 +181,9 @@ build/             编译产物与临时测试数据（不提交）
 - `docs/实验复用说明.md`：原实验文件/函数 → 新代码位置、保留/修改/原因/验证。
 - `docs/验收记录.md`：359 项测试、功能验收表、实际数字。
 - `docs/演示步骤.md`：账号、菜单路径、预期结果。
+- `docs/连续录入演示.md`：连续录入多名未录入学生的流程与脚本说明。
+- `docs/批量导入演示.md`：批量导入流程、示例文件格式与校验规则。
+- `docs/samples/批量导入示例.txt`：可直接用于批量导入的 5 列示例成绩文件。
 - `docs/实验来源与Agent改造说明.md`：原实验人工版/AI 版路径、哈希与 Agent 改造标注。
 - `docs/综合实践报告.md` / `.docx`：按报告模板整理的个人部分。
 - `docs/samples/`：修正前/修正后分布报表、趋势报表及截图。

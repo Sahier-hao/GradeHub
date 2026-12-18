@@ -1,0 +1,11 @@
+﻿# GradeHub 批量导入示例
+# 5 列：学号	学期编号	课程编号	分数	状态
+# 课程必须属于所选学期；教师只能导入自己任教班级的学生。
+# normal=正常成绩，absent/缺考=缺考。
+# 直接手工演示时可照此导入；scripts/demo-import.ps1 会先在独立数据中清空学生甲、乙、丙的高等数学成绩。
+学号	学期编号	课程编号	分数	状态
+20260001	E_T1	S_MATH	81	normal
+20260002	E_T1	S_MATH	77	normal
+20260003	E_T1	S_MATH	96	normal
+20260014	E_T1	S_MATH	90	normal
+20260005	E_T2	S_DS	缺考	absent

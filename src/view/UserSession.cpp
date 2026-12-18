@@ -499,6 +499,34 @@ void UserSession::printRoster(const std::string &classId,
                   << padRight(scoreText, 10)
                   << scoreStatusText(hasRecord, status) << "\n";
     }
+
+    std::cout << "未录入：";
+    bool hasMissing = false;
+    for (size_t i = 0; i < students.size(); ++i)
+    {
+        if (repo_.findScore(students[i]->getId(), examId, subjectId) == 0)
+        {
+            std::cout << (hasMissing ? "、" : "") << students[i]->getName();
+            hasMissing = true;
+        }
+    }
+    if (!hasMissing)
+        std::cout << "无";
+    std::cout << "    缺考：";
+    bool hasAbsent = false;
+    for (size_t i = 0; i < students.size(); ++i)
+    {
+        const ScoreRecord *record =
+            repo_.findScore(students[i]->getId(), examId, subjectId);
+        if (record != 0 && record->isNormal() == false)
+        {
+            std::cout << (hasAbsent ? "、" : "") << students[i]->getName();
+            hasAbsent = true;
+        }
+    }
+    if (!hasAbsent)
+        std::cout << "无";
+    std::cout << "\n";
 }
 
 bool UserSession::collectScreenFilter(ScreenFilter &filter,
