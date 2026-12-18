@@ -43,6 +43,7 @@ protected:
     bool handlePasswordChange() const;
     bool chooseClass(std::string &classId);
     bool chooseExam(std::string &examId);
+    bool chooseAcademicYear(std::string &academicYear);
     bool chooseAnySubject(std::string &subjectId);
     // 课程只属于一个学期：选定课程后直接确定学期。
     bool resolveExamForSubject(const std::string &subjectId,
@@ -59,6 +60,9 @@ protected:
     void printRoster(const std::string &classId, const std::string &examId,
                      const std::string &subjectId) const;
     void printAvailableFilterHints() const;
+    // 多条件筛选的交互输入：班级/学期/课程/关键字/状态/分数段/排序。
+    bool collectScreenFilter(ScreenFilter &filter,
+                             std::vector<ScreenSortKey> &keys);
     void offerOpenHtmlReport(const std::string &path) const;
 
     SessionUser user_;

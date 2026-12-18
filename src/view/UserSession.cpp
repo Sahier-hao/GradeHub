@@ -7,6 +7,7 @@
 
 #include <exception>
 #include <iostream>
+#include <sstream>
 
 #include "../core/FileIO.h"
 #include "../core/TextUtil.h"
@@ -14,6 +15,22 @@
 
 namespace gradehub
 {
+
+namespace
+{
+
+bool parseInteger(const std::string &text, int &value)
+{
+    std::istringstream iss(trimText(text));
+    if (!(iss >> value))
+        return false;
+    std::string extra;
+    if (iss >> extra)
+        return false;
+    return true;
+}
+
+} // namespace
 
 void UserSession::run()
 {
@@ -195,6 +212,33 @@ bool UserSession::chooseExam(std::string &examId)
     }
     examId = exams[static_cast<size_t>(choice - 1)].getId();
     lastExamId_ = examId;
+    return true;
+}
+
+bool UserSession::chooseAcademicYear(std::string &academicYear)
+{
+    std::vector<std::string> years = academics_.academicYears();
+    if (years.empty())
+    {
+        std::cout << "暂无学年数据。\n";
+        return false;
+    }
+
+    std::cout << "\n可选学年：\n";
+    for (size_t i = 0; i < years.size(); ++i)
+        std::cout << "  " << (i + 1) << ". " << years[i] << "\n";
+    std::cout << "  0. 返回\n";
+
+    int choice = 0;
+    if (!readChoiceOrDefault("请选择学年（0 返回）: ", 0,
+                             static_cast<int>(years.size()), -1, choice))
+        return false;
+    if (choice == 0)
+    {
+        skipNextPause_ = true;
+        return false;
+    }
+    academicYear = years[static_cast<size_t>(choice - 1)];
     return true;
 }
 
@@ -455,6 +499,251 @@ void UserSession::printRoster(const std::string &classId,
                   << padRight(scoreText, 10)
                   << scoreStatusText(hasRecord, status) << "\n";
     }
+}
+
+bool UserSession::collectScreenFilter(ScreenFilter &filter,
+                                      std::vector<ScreenSortKey> &keys)
+{
+    filter = ScreenFilter();
+    keys.clear();
+    std::string input;
+
+    // 1. 班级：列出可见班级，回车表示全部。
+    std::vector<const ClassGroup *> classes;
+    for (size_t i = 0; i < repo_.data().classes.size(); ++i)
+    {
+        const ClassGroup &cls = repo_.data().classes[i];
+        if (user_.isAdmin())
+        {
+            classes.push_back(&cls);
+            continue;
+        }
+        if (user_.isTeacher())
+        {
+            const Teacher *teacher = repo_.findTeacher(user_.linkId);
+            if (teacher != 0 && teacher->teaches(cls.getId()))
+                classes.push_back(&cls);
+        }
+    }
+    if (classes.empty())
+    {
+        std::cout << "没有可筛选的班级。\n";
+        return false;
+    }
+    while (true)
+    {
+        std::cout << "\n可选班级（回车=全部班级）：\n";
+        for (size_t i = 0; i < classes.size(); ++i)
+            std::cout << "  " << (i + 1) << ". " << classes[i]->getName()
+                      << "（" << classes[i]->getId() << "）\n";
+        std::cout << "  0. 返回\n";
+        if (!readLine("请选择班级（回车=全部，0 返回）: ", input))
+            return false;
+        input = trimText(input);
+        if (input == "0")
+        {
+            skipNextPause_ = true;
+            return false;
+        }
+        if (input.empty())
+            break;
+        int choice = 0;
+        if (!parseInteger(input, choice) || choice < 1 ||
+            choice > static_cast<int>(classes.size()))
+        {
+            std::cout << "选择无效，请重新输入。\n";
+            continue;
+        }
+        filter.classIds.push_back(classes[static_cast<size_t>(choice - 1)]->getId());
+        break;
+    }
+
+    // 2. 学期：列出全部学期，回车表示全部。
+    std::vector<Exam> exams = trends_.sortedExams();
+    while (true)
+    {
+        std::cout << "\n可选学期（回车=全部学期）：\n";
+        for (size_t i = 0; i < exams.size(); ++i)
+            std::cout << "  " << (i + 1) << ". " << exams[i].getName() << "（"
+                      << exams[i].getDate() << "）\n";
+        std::cout << "  0. 返回\n";
+        if (!readLine("请选择学期（回车=全部，0 返回）: ", input))
+            return false;
+        input = trimText(input);
+        if (input == "0")
+        {
+            skipNextPause_ = true;
+            return false;
+        }
+        if (input.empty())
+            break;
+        int choice = 0;
+        if (!parseInteger(input, choice) || choice < 1 ||
+            choice > static_cast<int>(exams.size()))
+        {
+            std::cout << "选择无效，请重新输入。\n";
+            continue;
+        }
+        filter.examId = exams[static_cast<size_t>(choice - 1)].getId();
+        break;
+    }
+
+    // 3. 课程：若已选学期，只列出该学期课程；否则列出全部课程。
+    std::vector<const Subject *> subjects;
+    if (filter.examId.empty())
+    {
+        for (size_t i = 0; i < repo_.data().subjects.size(); ++i)
+            subjects.push_back(&repo_.data().subjects[i]);
+    }
+    else
+    {
+        const Exam *exam = repo_.findExam(filter.examId);
+        if (exam != 0)
+            for (size_t i = 0; i < exam->getSubjectIds().size(); ++i)
+            {
+                const Subject *subject =
+                    repo_.findSubject(exam->getSubjectIds()[i]);
+                if (subject != 0)
+                    subjects.push_back(subject);
+            }
+    }
+    while (true)
+    {
+        std::cout << "\n可选课程（回车=全部课程）：\n";
+        for (size_t i = 0; i < subjects.size(); ++i)
+            std::cout << "  " << (i + 1) << ". " << subjects[i]->getName() << "\n";
+        std::cout << "  0. 返回\n";
+        if (!readLine("请选择课程（回车=全部，0 返回）: ", input))
+            return false;
+        input = trimText(input);
+        if (input == "0")
+        {
+            skipNextPause_ = true;
+            return false;
+        }
+        if (input.empty())
+            break;
+        int choice = 0;
+        if (!parseInteger(input, choice) || choice < 1 ||
+            choice > static_cast<int>(subjects.size()))
+        {
+            std::cout << "选择无效，请重新输入。\n";
+            continue;
+        }
+        filter.subjectIds.push_back(
+            subjects[static_cast<size_t>(choice - 1)]->getId());
+        break;
+    }
+
+    // 4. 关键字（学号/姓名）。
+    if (!readLine("学号/姓名关键字（回车跳过）: ", input))
+        return false;
+    filter.keyword = trimText(input);
+
+    // 5. 状态：用中文菜单代替 normal/absent/... 输入。
+    std::cout << "\n状态筛选：\n"
+              << "  1. 全部\n"
+              << "  2. 正常\n"
+              << "  3. 缺考\n"
+              << "  4. 未录入\n"
+              << "  5. 及格\n"
+              << "  6. 不及格\n"
+              << "  0. 返回\n";
+    int statusChoice = 0;
+    if (!readIntInRange("请选择状态: ", 0, 6, statusChoice))
+        return false;
+    if (statusChoice == 0)
+    {
+        skipNextPause_ = true;
+        return false;
+    }
+    if (statusChoice == 2)
+        filter.status = "normal";
+    else if (statusChoice == 3)
+        filter.status = "absent";
+    else if (statusChoice == 4)
+        filter.status = "missing";
+    else if (statusChoice == 5)
+        filter.status = "passed";
+    else if (statusChoice == 6)
+        filter.status = "failed";
+
+    // 6. 分数段。
+    if (!readLine("最低分（回车=0）: ", input))
+        return false;
+    if (!trimText(input).empty())
+    {
+        if (!parseInteger(input, filter.minScore) || filter.minScore < 0 ||
+            filter.minScore > 100)
+        {
+            std::cout << "最低分非法，应为 0-100。\n";
+            return false;
+        }
+    }
+    if (!readLine("最高分（回车=100）: ", input))
+        return false;
+    if (!trimText(input).empty())
+    {
+        if (!parseInteger(input, filter.maxScore) || filter.maxScore < 0 ||
+            filter.maxScore > 100)
+        {
+            std::cout << "最高分非法，应为 0-100。\n";
+            return false;
+        }
+    }
+    if (filter.minScore > filter.maxScore)
+    {
+        std::cout << "最低分不能大于最高分。\n";
+        return false;
+    }
+
+    // 7. 排序字段：列出字段名称，可逗号多列；0/回车用默认排序。
+    std::vector<int> fields;
+    while (true)
+    {
+        std::cout << "\n排序字段：\n"
+                  << "  1. 班级\n"
+                  << "  2. 学号\n"
+                  << "  3. 姓名\n"
+                  << "  4. 学期\n"
+                  << "  5. 课程\n"
+                  << "  6. 分数\n"
+                  << "  0. 默认排序\n";
+        if (!readLine("排序字段（可逗号多列，回车/0=默认）: ", input))
+            return false;
+        input = trimText(input);
+        if (input.empty() || input == "0")
+            break;
+        std::istringstream iss(input);
+        std::string piece;
+        bool valid = true;
+        fields.clear();
+        while (std::getline(iss, piece, ','))
+        {
+            int field = 0;
+            if (!parseInteger(piece, field) || field < 1 || field > 6)
+            {
+                valid = false;
+                break;
+            }
+            fields.push_back(field);
+        }
+        if (!valid || fields.empty())
+        {
+            std::cout << "排序字段应为 1-6，请重新输入。\n";
+            continue;
+        }
+        break;
+    }
+    if (!fields.empty())
+    {
+        int direction = 1;
+        if (!readIntInRange("排序方向 1 升序 / 2 降序: ", 1, 2, direction))
+            return false;
+        for (size_t i = 0; i < fields.size(); ++i)
+            keys.push_back(ScreenSortKey(fields[i], direction == 1));
+    }
+    return true;
 }
 
 void UserSession::printAvailableFilterHints() const

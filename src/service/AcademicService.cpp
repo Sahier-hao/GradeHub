@@ -58,20 +58,14 @@ std::string academicYearOf(const Exam &exam)
     size_t pos = name.find(marker);
     if (pos != std::string::npos)
         return name.substr(0, pos + marker.size());
-    return "";
+    // 旧数据若没有“学年”字段，则每个学期各自作为一个学年评定单元。
+    return name;
 }
 
 std::vector<const Exam *> collectYearExams(const Repository &repo,
-                                           const Exam &selected)
+                                           const std::string &year)
 {
     std::vector<const Exam *> exams;
-    std::string year = academicYearOf(selected);
-    if (year.empty())
-    {
-        exams.push_back(&selected);
-        return exams;
-    }
-
     for (size_t i = 0; i < repo.data().exams.size(); ++i)
     {
         const Exam &exam = repo.data().exams[i];
@@ -493,9 +487,22 @@ Result AcademicService::assessWarning(const SessionUser &user,
     return Result::ok();
 }
 
+std::vector<std::string> AcademicService::academicYears() const
+{
+    std::vector<std::string> years;
+    std::vector<const Exam *> exams = collectAllExams(repo_);
+    for (size_t i = 0; i < exams.size(); ++i)
+    {
+        std::string year = academicYearOf(*exams[i]);
+        if (std::find(years.begin(), years.end(), year) == years.end())
+            years.push_back(year);
+    }
+    return years;
+}
+
 Result AcademicService::assessScholarship(const SessionUser &user,
                                           const std::string &classId,
-                                          const std::string &examId,
+                                          const std::string &academicYear,
                                           ScholarshipBoard &out) const
 {
     out = ScholarshipBoard();
@@ -507,19 +514,17 @@ Result AcademicService::assessScholarship(const SessionUser &user,
     const ClassGroup *cls = repo_.findClass(classId);
     if (cls == 0)
         return Result::fail("班级不存在: " + classId);
-    const Exam *exam = repo_.findExam(examId);
-    if (exam == 0)
-        return Result::fail("学期不存在: " + examId);
+    if (academicYear.empty())
+        return Result::fail("学年不能为空");
+
+    std::vector<const Exam *> yearExams = collectYearExams(repo_, academicYear);
+    if (yearExams.empty())
+        return Result::fail("学年不存在: " + academicYear);
 
     out.classId = cls->getId();
     out.className = cls->getName();
-    out.examId = exam->getId();
-    out.examName = exam->getName();
-    out.academicYear = academicYearOf(*exam);
-    if (out.academicYear.empty())
-        out.academicYear = exam->getName();
+    out.academicYear = academicYear;
 
-    std::vector<const Exam *> yearExams = collectYearExams(repo_, *exam);
     std::vector<const Student *> students = repo_.studentsOfClass(classId);
     for (size_t i = 0; i < students.size(); ++i)
     {

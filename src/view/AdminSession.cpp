@@ -963,7 +963,7 @@ bool AdminSession::handleScoreData()
     {
         printHeader("成绩数据管理");
         int action = 0;
-        std::cout << "  1. 连续录入 / 修正单科成绩\n"
+        std::cout << "  1. 连续录入 / 修改单科成绩\n"
                   << "  2. 删除单条成绩记录\n"
                   << "  3. 清空指定学生全部成绩（清理无效数据）\n"
                   << "  0. 返回上级\n";
@@ -1113,73 +1113,9 @@ bool AdminSession::handleBatch()
 bool AdminSession::handleScreen()
 {
     ScreenFilter filter;
-    std::string input;
-
-    printAvailableFilterHints();
-    if (!readLine("班级编号（空=全部）: ", input))
-        return true;
-    if (!trimText(input).empty())
-        filter.classIds.push_back(trimText(input));
-    if (!readLine("学期编号（空=全部）: ", input))
-        return true;
-    filter.examId = trimText(input);
-    if (!readLine("课程编号（空=全部）: ", input))
-        return true;
-    if (!trimText(input).empty())
-        filter.subjectIds.push_back(trimText(input));
-    if (!readLine("关键字（学号/姓名，空=不限）: ", input))
-        return true;
-    filter.keyword = trimText(input);
-    if (!readLine("状态 normal/absent/missing/failed/passed（空=全部）: ", input))
-        return true;
-    filter.status = toLowerAscii(trimText(input));
-    if (!readLine("最低分（空=0）: ", input))
-        return true;
-    if (!trimText(input).empty())
-    {
-        std::istringstream iss(trimText(input));
-        iss >> filter.minScore;
-    }
-    if (!readLine("最高分（空=100）: ", input))
-        return true;
-    if (!trimText(input).empty())
-    {
-        std::istringstream iss(trimText(input));
-        iss >> filter.maxScore;
-    }
-    if (!readLine("排序字段 1学号 2姓名 3班级 4课程 5分数 6学期，可逗号多列（空=默认）: ",
-                  input))
-        return true;
-
-    std::vector<int> fields;
-    std::string fieldText = trimText(input);
-    if (!fieldText.empty())
-    {
-        std::istringstream iss(fieldText);
-        std::string piece;
-        while (std::getline(iss, piece, ','))
-        {
-            std::istringstream one(trimText(piece));
-            int field = 0;
-            if (one >> field && field >= 1 && field <= 6)
-                fields.push_back(field);
-            else
-            {
-                std::cout << "排序字段非法（应为 1-6）：" << piece << "\n";
-                return true;
-            }
-        }
-    }
-
     std::vector<ScreenSortKey> keys;
-    if (!fields.empty())
-    {
-        int direction = 0;
-        if (!readIntInRange("方向 1 升序 / 2 降序: ", 1, 2, direction))
-            return true;
-        for (size_t i = 0; i < fields.size(); ++i)
-            keys.push_back(ScreenSortKey(fields[i], direction == 1));
-    }
+    if (!collectScreenFilter(filter, keys))
+        return true;
 
     std::vector<ScreenRow> rows;
     Result result = screen_.screen(user_, filter, keys, rows);

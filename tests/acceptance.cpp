@@ -362,9 +362,18 @@ int main()
     check(!academics.assessWarning(student, "C2602", warningBoard).success,
           "学生不能生成班级学业预警");
 
+    std::vector<std::string> years = academics.academicYears();
+    check(years.size() == 1 && years[0] == "2026-2027学年",
+          "奖学金直接按学年选择（演示数据 2026-2027学年）");
+    ScholarshipBoard badScholarship;
+    check(!academics.assessScholarship(teacher, "C2601", "2025-2026学年",
+                                       badScholarship).success,
+          "不存在的学年被拒绝");
+
     ScholarshipBoard scholarshipBoard;
     Result awarded =
-        academics.assessScholarship(teacher, "C2601", "E_T2", scholarshipBoard);
+        academics.assessScholarship(teacher, "C2601", "2026-2027学年",
+                                    scholarshipBoard);
     check(awarded.success && scholarshipBoard.rows.size() == 4 &&
               scholarshipBoard.excluded.size() == 1 &&
               contains(scholarshipBoard.excluded[0], "学生丁"),
@@ -386,7 +395,8 @@ int main()
           "学生甲按学年绩点和排名进入二等奖学金建议");
 
     awarded =
-        academics.assessScholarship(teacher, "C2602", "E_T2", scholarshipBoard);
+        academics.assessScholarship(teacher, "C2602", "2026-2027学年",
+                                    scholarshipBoard);
     const ScholarshipRow *secondGrad = 0;
     const ScholarshipRow *thirdGrad = 0;
     for (size_t i = 0; i < scholarshipBoard.rows.size(); ++i)
@@ -405,7 +415,7 @@ int main()
               thirdGrad != 0 &&
               thirdGrad->scholarship == ScholarshipLevel::Third,
           "软件2602 学年奖学金建议：学生己二等、学生庚三等");
-    check(!academics.assessScholarship(student, "C2602", "E_T2",
+    check(!academics.assessScholarship(student, "C2602", "2026-2027学年",
                                        scholarshipBoard)
                .success,
           "学生不能生成班级奖学金评定");
@@ -551,7 +561,7 @@ int main()
                   .assessWarning(teacher, "C2601", strictWarning)
                   .success &&
                   strictAcademics
-                      .assessScholarship(teacher, "C2601", "E_T2",
+                      .assessScholarship(teacher, "C2601", "2026-2027学年",
                                          strictScholarship)
                       .success,
               "自定义 AcademicPolicy 预警与奖学金评定分别执行成功");
@@ -1907,6 +1917,33 @@ int main()
                                                 secondReport);
         check(!result.success && contains(result.message, "越权"),
               "教师不能查看未任教班级学生的学期成绩");
+    }
+
+    // ---------- 17. 新成绩录入与已有成绩修改 ----------
+    {
+        const std::string insertDir = root + "/insert";
+        TextDataStore insertStore(insertDir);
+        Repository insertRepo(insertStore);
+        demo::seed(insertRepo.data());
+        check(insertRepo.save(error), "录入测试数据保存成功");
+        GradeService insertGrades(insertRepo);
+        SessionUser insertTeacher("t001", Role::Teacher, "t001", "王老师");
+
+        Result inserted = insertGrades.setScore(
+            insertTeacher, "C2602", "E_T1", "20260014", "S_MATH", 90);
+        check(inserted.success &&
+                  insertRepo.findScore("20260014", "E_T1", "S_MATH") != 0 &&
+                  insertRepo.findScore("20260014", "E_T1", "S_MATH")->isNormal() &&
+                  insertRepo.findScore("20260014", "E_T1", "S_MATH")->getScore() ==
+                      90,
+              "未录入学生可以直接录入新成绩");
+
+        Result updated = insertGrades.setScore(
+            insertTeacher, "C2602", "E_T1", "20260013", "S_MATH", 61);
+        check(updated.success &&
+                  insertRepo.findScore("20260013", "E_T1", "S_MATH")->getScore() ==
+                      61,
+              "已有成绩可以直接修改");
     }
 
     std::cout << "\n========================================\n";

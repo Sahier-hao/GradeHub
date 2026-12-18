@@ -606,8 +606,8 @@ void printWarningBoard(const WarningBoard &board)
 void printScholarshipBoard(const ScholarshipBoard &board)
 {
     printHeader("奖学金评定");
-    std::cout << "班级：" << board.className << "    学期：" << board.examName
-              << "\n评定学年：" << board.academicYear
+    std::cout << "班级：" << board.className << "    评定学年："
+              << board.academicYear
               << "    可评定人数：" << board.participantCount << "\n\n";
     std::cout << padRight("学号", 14) << padRight("姓名", 12)
               << padRight("学年均分", 10) << padRight("学年绩点", 10)

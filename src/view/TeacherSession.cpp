@@ -5,7 +5,6 @@
 #include "TeacherSession.h"
 
 #include <iostream>
-#include <sstream>
 
 #include "../core/FileIO.h"
 #include "../core/TextUtil.h"
@@ -22,7 +21,7 @@ std::string TeacherSession::roleTitle() const
 void TeacherSession::printMenu() const
 {
     std::cout << "【成绩录入】\n";
-    std::cout << "  1. 录入 / 修正成绩\n";
+    std::cout << "  1. 成绩录入与修改\n";
     std::cout << "  2. 标记 / 取消缺考\n";
     std::cout << "  3. 批量导入本班成绩\n";
     std::cout << "【统计分析】\n";
@@ -89,6 +88,15 @@ bool TeacherSession::handleScoreEntry()
     if (!resolveExamForSubject(subjectId, examId))
         return true;
 
+    printHeader("成绩录入 / 修改");
+    const ClassGroup *cls = repo_.findClass(classId);
+    const Subject *subject = repo_.findSubject(subjectId);
+    const Exam *exam = repo_.findExam(examId);
+    std::cout << "班级：" << (cls != 0 ? cls->getName() : classId)
+              << "    课程：" << (subject != 0 ? subject->getName() : subjectId)
+              << "    学期：" << (exam != 0 ? exam->getName() : examId) << "\n"
+              << "可连续录入：选择未录入学生即可录入新成绩，已有成绩则修改；输入 0 结束。\n";
+
     while (true)
     {
         printRoster(classId, examId, subjectId);
@@ -100,16 +108,19 @@ bool TeacherSession::handleScoreEntry()
         }
 
         const ScoreRecord *record = repo_.findScore(studentId, examId, subjectId);
+        bool newRecord = record == 0;
         std::cout << "\n当前记录：";
-        if (record == 0)
-            std::cout << "未录入\n";
+        if (newRecord)
+            std::cout << "未录入（本次录入）\n";
         else if (record->isNormal())
-            std::cout << record->getScore() << " 分\n";
+            std::cout << record->getScore() << " 分（本次修改）\n";
         else
-            std::cout << "缺考\n";
+            std::cout << "缺考（本次修改）\n";
 
         int score = 0;
-        if (!readInt("新成绩（0-100，输入 -1 取消本次修改）: ", score))
+        if (!readInt(newRecord ? "请输入成绩（0-100，-1 取消）: "
+                               : "请输入新成绩（0-100，-1 取消）: ",
+                     score))
             return false;
         if (score == -1)
             continue;
@@ -118,7 +129,7 @@ bool TeacherSession::handleScoreEntry()
                                          subjectId, score);
         if (!result.success)
         {
-            std::cout << "修改失败：" << result.message << "\n";
+            std::cout << "保存失败：" << result.message << "\n";
             continue;
         }
 
@@ -652,15 +663,15 @@ bool TeacherSession::handleWarning()
 
 bool TeacherSession::handleScholarship()
 {
-    std::string classId, examId;
+    std::string classId, academicYear;
     if (!chooseClass(classId))
         return true;
-    if (!chooseExam(examId))
+    if (!chooseAcademicYear(academicYear))
         return true;
 
     ScholarshipBoard board;
     Result result =
-        academics_.assessScholarship(user_, classId, examId, board);
+        academics_.assessScholarship(user_, classId, academicYear, board);
     if (!result.success)
     {
         std::cout << "奖学金评定失败：" << result.message << "\n";
@@ -692,73 +703,9 @@ bool TeacherSession::handleBatchImport()
 bool TeacherSession::handleScreen()
 {
     ScreenFilter filter;
-    std::string input;
-
-    printAvailableFilterHints();
-    if (!readLine("班级编号（空=全部任教班级）: ", input))
-        return true;
-    if (!trimText(input).empty())
-        filter.classIds.push_back(trimText(input));
-    if (!readLine("学期编号（空=全部）: ", input))
-        return true;
-    filter.examId = trimText(input);
-    if (!readLine("课程编号（空=全部）: ", input))
-        return true;
-    if (!trimText(input).empty())
-        filter.subjectIds.push_back(trimText(input));
-    if (!readLine("关键字（学号/姓名，空=不限）: ", input))
-        return true;
-    filter.keyword = trimText(input);
-    if (!readLine("状态 normal/absent/missing/failed/passed（空=全部）: ", input))
-        return true;
-    filter.status = toLowerAscii(trimText(input));
-    if (!readLine("最低分（空=0）: ", input))
-        return true;
-    if (!trimText(input).empty())
-    {
-        std::istringstream iss(trimText(input));
-        iss >> filter.minScore;
-    }
-    if (!readLine("最高分（空=100）: ", input))
-        return true;
-    if (!trimText(input).empty())
-    {
-        std::istringstream iss(trimText(input));
-        iss >> filter.maxScore;
-    }
-    if (!readLine("排序字段 1学号 2姓名 3班级 4课程 5分数 6学期，可逗号多列（空=默认）: ",
-                  input))
-        return true;
-
-    std::vector<int> fields;
-    std::string fieldText = trimText(input);
-    if (!fieldText.empty())
-    {
-        std::istringstream iss(fieldText);
-        std::string piece;
-        while (std::getline(iss, piece, ','))
-        {
-            std::istringstream one(trimText(piece));
-            int field = 0;
-            if (one >> field && field >= 1 && field <= 6)
-                fields.push_back(field);
-            else
-            {
-                std::cout << "排序字段非法（应为 1-6）：" << piece << "\n";
-                return true;
-            }
-        }
-    }
-
     std::vector<ScreenSortKey> keys;
-    if (!fields.empty())
-    {
-        int direction = 0;
-        if (!readIntInRange("方向 1 升序 / 2 降序: ", 1, 2, direction))
-            return true;
-        for (size_t i = 0; i < fields.size(); ++i)
-            keys.push_back(ScreenSortKey(fields[i], direction == 1));
-    }
+    if (!collectScreenFilter(filter, keys))
+        return true;
 
     std::vector<ScreenRow> rows;
     Result result = screen_.screen(user_, filter, keys, rows);

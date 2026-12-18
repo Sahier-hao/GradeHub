@@ -174,8 +174,6 @@ struct ScholarshipBoard
 {
     std::string classId;
     std::string className;
-    std::string examId;      // 用于定位学年
-    std::string examName;
     std::string academicYear;
     int participantCount;
     std::vector<ScholarshipRow> rows;
@@ -199,11 +197,14 @@ public:
     Result assessWarning(const SessionUser &user, const std::string &classId,
                          WarningBoard &out) const;
 
-    // 奖学金评定：按所选学期所在学年（全部学期）累计，要求学年成绩齐全。
+    // 奖学金评定：直接按学年（全部学期）累计，要求学年成绩齐全。
     Result assessScholarship(const SessionUser &user,
                              const std::string &classId,
-                             const std::string &examId,
+                             const std::string &academicYear,
                              ScholarshipBoard &out) const;
+
+    // 返回数据中已有的学年（按学期日期顺序去重）。
+    std::vector<std::string> academicYears() const;
 
     const AcademicPolicy &policy() const { return policy_; }
 
