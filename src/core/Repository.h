@@ -54,6 +54,9 @@ public:
     bool validate(std::string &error) const;
 
 private:
+    // 保证“班主任一定在该教师的任教班级列表中”，用于修复旧数据。
+    void syncHeadTeacherClasses();
+
     IDataStore &store_;
     RepositoryData data_;
 };

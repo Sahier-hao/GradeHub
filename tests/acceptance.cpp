@@ -1194,10 +1194,28 @@ int main()
                              ClassGroup("C2603", "软件2603", 2026, ""))
               .success,
           "管理员可以新增班级");
+    const Teacher *originalT2 = dataAdminRepo.findTeacher("t002");
+    std::vector<std::string> t2Classes = originalT2->getClassIds();
     check(dataAdmin.updateClass(dataAdminUser,
                                 ClassGroup("C2603", "软件2603", 2026, "t002"))
               .success,
           "管理员可以修改班级");
+    check(dataAdminRepo.findTeacher("t002")->teaches("C2603"),
+          "设置班主任时自动加入该教师的任教班级");
+    check(!dataAdmin
+               .updateTeacher(dataAdminUser,
+                              Teacher("t002", originalT2->getName(), t2Classes))
+               .success,
+          "教师仍是班主任时不能从任教班级中移除该班");
+    check(dataAdmin.updateClass(dataAdminUser,
+                                ClassGroup("C2603", "软件2603", 2026, ""))
+              .success,
+          "可以清空班级班主任");
+    check(dataAdmin
+              .updateTeacher(dataAdminUser,
+                             Teacher("t002", originalT2->getName(), t2Classes))
+              .success,
+          "不再担任班主任后可以调整任教班级");
     check(!dataAdmin.removeClass(dataAdminUser, "C2601").success,
           "仍有学生的班级不能删除");
     check(dataAdmin.removeClass(dataAdminUser, "C2603").success,

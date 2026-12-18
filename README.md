@@ -58,7 +58,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 # 运行（使用仓库内 data/ 与 reports/）
 powershell -ExecutionPolicy Bypass -File scripts\run.ps1
 
-# 验收测试（369 项）
+# 验收测试（373 项）
 powershell -ExecutionPolicy Bypass -File scripts\test.ps1
 
 # 自动演示（使用 build/demo-run/，不改 data/）
@@ -146,7 +146,7 @@ src/
   view/            ConsoleApp、ServiceContext、UserSession、StudentSession、
                    TeacherSession、AdminSession
   data/            DemoData
-tests/             acceptance.cpp（369 项检查）
+tests/             acceptance.cpp（373 项检查）
 logs/              操作日志和个人登录记录
 reports/           运行期生成的 HTML（默认不提交）
 exports/           按业务类别分目录导出的带 BOM UTF-8 TXT（默认不提交）
@@ -182,7 +182,7 @@ build/             编译产物与临时测试数据（不提交）
 
 - `docs/接口契约.md`：组内公共接口、文件格式、权限矩阵、待联调接口。
 - `docs/实验复用说明.md`：原实验文件/函数 → 新代码位置、保留/修改/原因/验证。
-- `docs/验收记录.md`：369 项测试、功能验收表、实际数字。
+- `docs/验收记录.md`：373 项测试、功能验收表、实际数字。
 - `docs/演示步骤.md`：账号、菜单路径、预期结果。
 - `docs/连续录入演示.md`：连续录入多名未录入学生的流程与脚本说明。
 - `docs/批量录入演示.md`：教师按名单顺序批量录入的流程与演示脚本。

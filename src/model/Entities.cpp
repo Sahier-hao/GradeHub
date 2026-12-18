@@ -90,4 +90,12 @@ bool Teacher::teaches(const std::string &classId) const
            classIds_.end();
 }
 
+bool Teacher::addClassId(const std::string &classId)
+{
+    if (classId.empty() || teaches(classId))
+        return false;
+    classIds_.push_back(classId);
+    return true;
+}
+
 } // namespace gradehub

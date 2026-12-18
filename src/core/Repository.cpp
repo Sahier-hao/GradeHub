@@ -23,6 +23,7 @@ bool Repository::load(std::string &error)
         return false;
 
     data_ = temp;
+    syncHeadTeacherClasses();
     if (!validate(error))
     {
         data_ = RepositoryData();
@@ -33,9 +34,28 @@ bool Repository::load(std::string &error)
 
 bool Repository::save(std::string &error)
 {
+    syncHeadTeacherClasses();
     if (!validate(error))
         return false;
     return store_.save(data_, error);
+}
+
+void Repository::syncHeadTeacherClasses()
+{
+    for (size_t i = 0; i < data_.classes.size(); ++i)
+    {
+        const std::string &head = data_.classes[i].getHeadTeacherId();
+        if (head.empty())
+            continue;
+        for (size_t j = 0; j < data_.teachers.size(); ++j)
+        {
+            if (data_.teachers[j].getId() == head)
+            {
+                data_.teachers[j].addClassId(data_.classes[i].getId());
+                break;
+            }
+        }
+    }
 }
 
 const ClassGroup *Repository::findClass(const std::string &id) const
