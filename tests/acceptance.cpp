@@ -1984,10 +1984,26 @@ int main()
             importTeacher, "C2602", "S_MATH", templateFile);
         std::string templateText = readText(templateFile);
         check(templateResult.success &&
-                  contains(templateText, "学号\t姓名\t分数\t状态\t当前成绩") &&
+                  contains(templateText, "学号\t姓名\t分数\t状态") &&
+                  contains(templateText, "当前成绩参考") &&
                   contains(templateText, "学生壬") &&
-                  contains(templateText, "未录入"),
-              "按课程导入模板包含学号、姓名和当前成绩参考列");
+                  contains(templateText, "未录入") &&
+                  contains(templateText, "20260013\t学生辛\t\t"),
+              "按课程导入模板分数列留空，当前成绩放在注释中参考");
+
+        const std::string reorderFile = root + "/course-import-reordered.txt";
+        fileio::writeFile(reorderFile,
+                          "姓名\t分数\t状态\t学号\n"
+                          "学生壬\t91\t正常\t20260014\n",
+                          error);
+        std::vector<CourseImportRow> reorderRows;
+        Result reorderPreview = courseImporter.previewCourseScores(
+            importTeacher, "C2602", "S_MATH", reorderFile, reorderRows);
+        check(reorderPreview.success && reorderRows.size() == 1 &&
+                  reorderRows[0].studentId == "20260014" &&
+                  reorderRows[0].studentName == "学生壬" &&
+                  reorderRows[0].score == 91,
+              "有表头时按列名识别，列顺序可以调整");
 
         int importCount = 0;
         std::string importReport;

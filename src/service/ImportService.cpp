@@ -282,6 +282,11 @@ Result ImportService::previewCourseScores(const SessionUser &actor,
         content = content.substr(3);
 
     std::set<std::string> seenStudents;
+    bool hasHeader = false;
+    int idxStudent = 0;
+    int idxName = -1;
+    int idxScore = -1;
+    int idxStatus = -1;
     std::istringstream input(content);
     std::string line;
     int lineNo = 0;
@@ -298,26 +303,81 @@ Result ImportService::previewCourseScores(const SessionUser &actor,
         for (size_t i = 0; i < raw.size(); ++i)
             fields.push_back(trimText(raw[i]));
 
-        if (fields.empty() || fields[0] == "学号" || fields[0] == "studentId")
+        if (fields.empty())
             continue;
-        if (fields.size() < 2 || fields.size() > 5)
+
+        // 有表头时按列名识别，列顺序可以调整；无表头时按列位置读取。
+        bool isHeader = false;
+        for (size_t i = 0; i < fields.size(); ++i)
+        {
+            if (fields[i] == "学号" ||
+                toLowerAscii(fields[i]) == "studentid")
+            {
+                isHeader = true;
+                break;
+            }
+        }
+        if (isHeader)
+        {
+            hasHeader = true;
+            idxStudent = -1;
+            idxName = -1;
+            idxScore = -1;
+            idxStatus = -1;
+            for (size_t i = 0; i < fields.size(); ++i)
+            {
+                std::string lower = toLowerAscii(fields[i]);
+                if (fields[i] == "学号" || lower == "studentid")
+                    idxStudent = static_cast<int>(i);
+                else if (fields[i] == "姓名" || lower == "name")
+                    idxName = static_cast<int>(i);
+                else if (fields[i] == "分数" || fields[i] == "成绩" ||
+                         lower == "score")
+                    idxScore = static_cast<int>(i);
+                else if (fields[i] == "状态" || lower == "status")
+                    idxStatus = static_cast<int>(i);
+            }
+            if (idxStudent < 0 || idxScore < 0)
+                return Result::fail(
+                    lineError(lineNo, "表头必须包含“学号”和“分数”列"));
+            continue;
+        }
+
+        if (!hasHeader && (fields.size() < 2 || fields.size() > 5))
             return Result::fail(
                 lineError(lineNo, "列数非法（需要 2-5 列：学号 分数 [状态]）"));
 
         std::string studentName;
         std::string scoreToken;
         std::string statusToken;
-        if (fields.size() == 2)
+        std::string studentId;
+        if (hasHeader)
         {
+            if (idxStudent >= static_cast<int>(fields.size()) ||
+                idxScore >= static_cast<int>(fields.size()))
+                return Result::fail(
+                    lineError(lineNo, "列数与表头不一致"));
+            studentId = fields[static_cast<size_t>(idxStudent)];
+            scoreToken = fields[static_cast<size_t>(idxScore)];
+            if (idxName >= 0 && idxName < static_cast<int>(fields.size()))
+                studentName = fields[static_cast<size_t>(idxName)];
+            if (idxStatus >= 0 && idxStatus < static_cast<int>(fields.size()))
+                statusToken = fields[static_cast<size_t>(idxStatus)];
+        }
+        else if (fields.size() == 2)
+        {
+            studentId = fields[0];
             scoreToken = fields[1];
         }
         else if (fields.size() == 3)
         {
+            studentId = fields[0];
             scoreToken = fields[1];
             statusToken = fields[2];
         }
         else
         {
+            studentId = fields[0];
             studentName = fields[1];
             scoreToken = fields[2];
             statusToken = fields[3];
@@ -329,7 +389,7 @@ Result ImportService::previewCourseScores(const SessionUser &actor,
 
         CourseImportRow row;
         row.line = lineNo;
-        row.studentId = fields[0];
+        row.studentId = studentId;
         row.studentName = studentName;
         if (row.studentId.empty())
             return Result::fail(lineError(lineNo, "学号不能为空"));
@@ -471,9 +531,11 @@ Result ImportService::writeCourseImportTemplate(const SessionUser &actor,
         << "# 班级：" << cls->getName() << "\n"
         << "# 课程：" << subject->getName() << "    学期：" << exam->getName()
         << "\n"
-        << "# 在“分数”列填写 0-100 的整数；缺考写“缺考”；整行不填会跳过。\n"
-        << "# “状态”列可留空；normal=正常，absent=缺考；“当前成绩”列仅供参考。\n"
-        << "学号\t姓名\t分数\t状态\t当前成绩\n";
+        << "# 填写方法：只在“分数”列填写 0-100 的整数；缺考写“缺考”；"
+           "整行不填会跳过。\n"
+        << "# “状态”列可留空；normal=正常，absent=缺考。\n"
+        << "# 下面的当前成绩仅供参考，不需要填写，导入时会忽略。\n"
+        << "# 当前成绩参考：\n";
 
     std::vector<const Student *> students = repo_.studentsOfClass(classId);
     for (size_t i = 0; i < students.size(); ++i)
@@ -484,9 +546,14 @@ Result ImportService::writeCourseImportTemplate(const SessionUser &actor,
         if (record != 0)
             current = record->isNormal() ? std::to_string(record->getScore())
                                          : "缺考";
-        oss << students[i]->getId() << '\t' << students[i]->getName()
-            << "\t\t\t" << current << "\n";
+        oss << "#   " << students[i]->getId() << " " << students[i]->getName()
+            << "：" << current << "\n";
     }
+
+    oss << "学号\t姓名\t分数\t状态\n";
+    for (size_t i = 0; i < students.size(); ++i)
+        oss << students[i]->getId() << '\t' << students[i]->getName()
+            << "\t\t\n";
 
     std::string error;
     if (!fileio::writeFile(path, ensureUtf8Bom(oss.str()), error))
