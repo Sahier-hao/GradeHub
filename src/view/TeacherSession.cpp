@@ -683,7 +683,7 @@ bool TeacherSession::handleScholarship()
 
 bool TeacherSession::handleBatchImport()
 {
-    return handleCourseBatchEntry();
+    return handleCourseEntryChoice();
 }
 
 bool TeacherSession::handleScreen()

@@ -114,7 +114,7 @@ bool UserSession::handlePasswordChange() const
     return true;
 }
 
-bool UserSession::handleCourseBatchEntry()
+bool UserSession::handleCourseEntryChoice()
 {
     std::string classId, subjectId;
     if (!chooseClass(classId))
@@ -122,6 +122,51 @@ bool UserSession::handleCourseBatchEntry()
     if (!chooseAnySubject(subjectId))
         return true;
 
+    const ClassGroup *cls = repo_.findClass(classId);
+    const Subject *subject = repo_.findSubject(subjectId);
+    const Exam *exam = repo_.findExamForSubject(subjectId);
+    if (cls == 0 || subject == 0 || exam == 0)
+    {
+        std::cout << "班级、课程或学期数据异常，无法批量处理成绩。\n";
+        return true;
+    }
+
+    while (true)
+    {
+        printHeader("批量处理本班成绩");
+        std::cout << "班级：" << cls->getName() << "    课程：" << subject->getName()
+                  << "    学期：" << exam->getName() << "\n";
+        std::cout << "  1. 按名单逐个录入\n"
+                  << "  2. 从文件批量导入\n"
+                  << "  0. 返回\n";
+        int choice = 0;
+        if (!readIntInRange("请选择: ", 0, 2, choice))
+            return false;
+        if (choice == 0)
+        {
+            skipNextPause_ = true;
+            return true;
+        }
+        if (choice == 1)
+            runCourseBatchEntry(classId, subjectId);
+        else
+            runCourseImport(classId, subjectId);
+    }
+}
+
+bool UserSession::handleCourseImport()
+{
+    std::string classId, subjectId;
+    if (!chooseClass(classId))
+        return true;
+    if (!chooseAnySubject(subjectId))
+        return true;
+    return runCourseImport(classId, subjectId);
+}
+
+bool UserSession::runCourseBatchEntry(const std::string &classId,
+                                      const std::string &subjectId)
+{
     const ClassGroup *cls = repo_.findClass(classId);
     const Subject *subject = repo_.findSubject(subjectId);
     const Exam *exam = repo_.findExamForSubject(subjectId);
@@ -216,14 +261,9 @@ bool UserSession::handleCourseBatchEntry()
     return true;
 }
 
-bool UserSession::handleCourseImport()
+bool UserSession::runCourseImport(const std::string &classId,
+                                  const std::string &subjectId)
 {
-    std::string classId, subjectId;
-    if (!chooseClass(classId))
-        return true;
-    if (!chooseAnySubject(subjectId))
-        return true;
-
     const ClassGroup *cls = repo_.findClass(classId);
     const Subject *subject = repo_.findSubject(subjectId);
     const Exam *exam = repo_.findExamForSubject(subjectId);

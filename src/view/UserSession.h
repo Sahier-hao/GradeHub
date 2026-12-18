@@ -41,10 +41,15 @@ protected:
 
     void printSessionHeader() const;
     bool handlePasswordChange() const;
-    // 按课程批量导入：可选生成模板或导入文件，导入前预检并确认。
+    // 教师批量处理入口：先选班级和课程，再选择按名单录入或文件导入。
+    bool handleCourseEntryChoice();
+    // 管理员文件批量导入入口：先选班级和课程，再生成模板或导入文件。
     bool handleCourseImport();
-    // 按课程批量录入：按名单顺序逐个输入，输入后立即保存。
-    bool handleCourseBatchEntry();
+    // 已选定班级和课程后的两种批量方式。
+    bool runCourseBatchEntry(const std::string &classId,
+                             const std::string &subjectId);
+    bool runCourseImport(const std::string &classId,
+                         const std::string &subjectId);
     bool chooseClass(std::string &classId);
     bool chooseExam(std::string &examId);
     bool chooseAcademicYear(std::string &academicYear);

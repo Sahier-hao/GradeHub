@@ -568,9 +568,9 @@ Result ImportService::writeCourseImportTemplate(const SessionUser &actor,
         << "# 班级：" << cls->getName() << "\n"
         << "# 课程：" << subject->getName() << "    学期：" << exam->getName()
         << "\n"
-        << "# 【重要】请把“分数”列的“【请在此填分数】”替换成 0-100 的成绩。\n"
-        << "# 状态列保持“【可留空】”即可；缺考把状态改成“缺考”或“absent”。\n"
-        << "# 示例：20260001\t学生甲\t81\t【可留空】\n"
+        << "# 【重要】只改第二列：把“【请在此填分数】”替换成 0-100 的成绩。\n"
+        << "# 不要改学号；缺考就把该行第二列写成“缺考”；整行不改会自动跳过。\n"
+        << "# 示例：20260001\t81\n"
         << "# 填写完成后请按 Ctrl+S 保存文件，再回到程序选择 2 导入。\n"
         << "# 下面的当前成绩仅供参考，不需要填写，导入时会忽略。\n"
         << "# 当前成绩参考：\n";
@@ -588,10 +588,9 @@ Result ImportService::writeCourseImportTemplate(const SessionUser &actor,
             << "：" << current << "\n";
     }
 
-    oss << "学号\t姓名\t分数\t状态\n";
+    oss << "学号\t分数\n";
     for (size_t i = 0; i < students.size(); ++i)
-        oss << students[i]->getId() << '\t' << students[i]->getName()
-            << "\t【请在此填分数】\t【可留空】\n";
+        oss << students[i]->getId() << "\t【请在此填分数】\n";
 
     std::string error;
     if (!fileio::writeFile(path, ensureUtf8Bom(oss.str()), error))

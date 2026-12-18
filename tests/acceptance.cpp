@@ -1984,18 +1984,18 @@ int main()
             importTeacher, "C2602", "S_MATH", templateFile);
         std::string templateText = readText(templateFile);
         check(templateResult.success &&
-                  contains(templateText, "学号\t姓名\t分数\t状态") &&
+                  contains(templateText, "学号\t分数") &&
                   contains(templateText, "当前成绩参考") &&
                   contains(templateText, "学生壬") &&
                   contains(templateText, "未录入") &&
-                  contains(templateText, "20260013\t学生辛\t【请在此填分数】\t【可留空】"),
-              "按课程导入模板用括号占位文字标明分数填写位置");
+                  contains(templateText, "20260013\t【请在此填分数】"),
+              "按课程导入模板只保留学号和分数两列，占位文字标明填写位置");
 
         const std::string placeholderFile = root + "/course-import-placeholder.txt";
         fileio::writeFile(placeholderFile,
-                          "学号\t姓名\t分数\t状态\n"
-                          "20260013\t学生辛\t【请在此填分数】\t【可留空】\n"
-                          "20260014\t学生壬\t88\t【可留空】\n",
+                          "学号\t分数\n"
+                          "20260013\t【请在此填分数】\n"
+                          "20260014\t88\n",
                           error);
         std::vector<CourseImportRow> placeholderRows;
         Result placeholderPreview = courseImporter.previewCourseScores(
