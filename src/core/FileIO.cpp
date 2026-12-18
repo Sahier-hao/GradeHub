@@ -447,5 +447,47 @@ bool openInBrowser(const std::string &path)
 #endif
 }
 
+bool openInNotepad(const std::string &path)
+{
+    if (path.empty())
+        return false;
+#ifdef _WIN32
+    std::wstring wide = utf8ToWide(path);
+    if (wide.empty())
+        return false;
+
+    DWORD needed = GetFullPathNameW(wide.c_str(), 0, 0, 0);
+    std::wstring target = wide;
+    if (needed > 0)
+    {
+        std::vector<wchar_t> buf(static_cast<size_t>(needed) + 1);
+        DWORD written = GetFullPathNameW(wide.c_str(), needed, &buf[0], 0);
+        if (written > 0 && written < needed)
+            target = std::wstring(&buf[0]);
+    }
+
+    std::wstring command = L"notepad.exe \"" + target + L"\"";
+    std::vector<wchar_t> mutableCmd(command.begin(), command.end());
+    mutableCmd.push_back(L'\0');
+
+    STARTUPINFOW si;
+    ZeroMemory(&si, sizeof(si));
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi;
+    ZeroMemory(&pi, sizeof(pi));
+
+    BOOL ok = CreateProcessW(0, &mutableCmd[0], 0, 0, FALSE, 0, 0, 0, &si,
+                             &pi);
+    if (!ok)
+        return false;
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return true;
+#else
+    (void)path;
+    return false;
+#endif
+}
+
 } // namespace fileio
 } // namespace gradehub

@@ -311,8 +311,8 @@ bool UserSession::runCourseImport(const std::string &classId,
             else
             {
                 std::cout << result.message << "\n"
-                          << "请打开模板，把“分数”列的【请在此填分数】替换成成绩；"
-                             "状态列保持【可留空】即可。\n"
+                          << "请打开模板，只改第二列：把【请在此填分数】替换成成绩；"
+                             "缺考就写“缺考”。\n"
                           << "填写后按 Ctrl+S 保存，再选择 2 导入该文件。\n";
                 if (isInteractiveStdin())
                 {
@@ -320,14 +320,18 @@ bool UserSession::runCourseImport(const std::string &classId,
                     if (readLine("是否现在打开模板编辑？(y/N): ", answer) &&
                         (toLowerAscii(trimText(answer)) == "y" ||
                          toLowerAscii(trimText(answer)) == "yes"))
-                        fileio::openInBrowser(path);
+                    {
+                        if (!fileio::openInNotepad(path))
+                            std::cout << "无法自动打开，请手动打开该文件："
+                                      << path << "\n";
+                    }
                 }
             }
             continue;
         }
 
         std::string path;
-        std::cout << "请确认已把模板“分数”列的【请在此填分数】替换成成绩。\n";
+        std::cout << "请确认已把模板第二列的【请在此填分数】替换成成绩并保存。\n";
         if (!readLine("导入文件路径: ", path))
             return false;
         path = trimText(path);
@@ -346,7 +350,11 @@ bool UserSession::runCourseImport(const std::string &classId,
                 if (readLine("是否现在打开该文件检查？(y/N): ", answer) &&
                     (toLowerAscii(trimText(answer)) == "y" ||
                      toLowerAscii(trimText(answer)) == "yes"))
-                    fileio::openInBrowser(path);
+                {
+                    if (!fileio::openInNotepad(path))
+                        std::cout << "无法自动打开，请手动打开该文件：" << path
+                                  << "\n";
+                }
             }
             continue;
         }

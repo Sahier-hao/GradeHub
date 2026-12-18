@@ -47,6 +47,9 @@ bool renameFile(const std::string &from, const std::string &to);
 // 使用系统默认浏览器或关联程序打开指定文件（报表预览用）。
 bool openInBrowser(const std::string &path);
 
+// 用记事本打开文本模板；直接启动 notepad.exe，避免 cmd start 的关联路径问题。
+bool openInNotepad(const std::string &path);
+
 } // namespace fileio
 } // namespace gradehub
 
