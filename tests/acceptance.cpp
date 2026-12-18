@@ -1202,6 +1202,13 @@ int main()
           "管理员可以修改班级");
     check(dataAdminRepo.findTeacher("t002")->teaches("C2603"),
           "设置班主任时自动加入该教师的任教班级");
+    bool c3HasT2 = false;
+    std::vector<const Teacher *> c3Teachers =
+        dataAdminRepo.teachersOfClass("C2603");
+    for (size_t i = 0; i < c3Teachers.size(); ++i)
+        if (c3Teachers[i]->getId() == "t002")
+            c3HasT2 = true;
+    check(c3HasT2, "设置班主任后班级任课教师列表立即包含该教师");
     check(!dataAdmin
                .updateTeacher(dataAdminUser,
                               Teacher("t002", originalT2->getName(), t2Classes))
@@ -1720,6 +1727,13 @@ int main()
                   .addTeacher(auditAdmin, Teacher("t003", "张老师", tClasses))
                   .success,
               "管理员可以新增教师");
+        std::vector<const Teacher *> c1Teachers =
+            auditRepo.teachersOfClass("C2601");
+        bool t003InC1 = false;
+        for (size_t i = 0; i < c1Teachers.size(); ++i)
+            if (c1Teachers[i]->getId() == "t003")
+                t003InC1 = true;
+        check(t003InC1, "新增教师后班级任课教师列表立即包含该教师");
         tClasses.push_back("C2602");
         check(auditDataAdmin
                   .updateTeacher(auditAdmin, Teacher("t003", "张老师改", tClasses))

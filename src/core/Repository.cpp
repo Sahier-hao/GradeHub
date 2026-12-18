@@ -177,6 +177,23 @@ std::vector<const Student *> Repository::studentsOfClass(const std::string &clas
     return out;
 }
 
+std::vector<const Teacher *> Repository::teachersOfClass(const std::string &classId) const
+{
+    std::vector<const Teacher *> out;
+    const ClassGroup *cls = findClass(classId);
+    for (size_t i = 0; i < data_.teachers.size(); ++i)
+    {
+        const Teacher &teacher = data_.teachers[i];
+        bool teaches = teacher.teaches(classId);
+        if (!teaches && cls != 0 &&
+            cls->getHeadTeacherId() == teacher.getId())
+            teaches = true;
+        if (teaches)
+            out.push_back(&teacher);
+    }
+    return out;
+}
+
 namespace
 {
 

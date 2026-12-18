@@ -49,6 +49,8 @@ public:
 
     // 按原始存储顺序返回某班学生，不改变成绩表顺序。
     std::vector<const Student *> studentsOfClass(const std::string &classId) const;
+    // 某班任课教师：任教班级包含该班的所有教师；班主任兜底计入。
+    std::vector<const Teacher *> teachersOfClass(const std::string &classId) const;
 
     // 检查主键唯一、外键存在、成绩区间与记录唯一性。
     bool validate(std::string &error) const;

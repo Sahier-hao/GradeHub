@@ -510,18 +510,29 @@ bool AdminSession::handleClassData()
         if (action == 4)
         {
             std::cout << padRight("编号", 12) << padRight("名称", 16)
-                      << padRight("年级", 8) << "班主任\n";
+                      << padRight("年级", 8) << padRight("班主任", 10)
+                      << "任课教师\n";
             printRule('-');
             for (size_t i = 0; i < repo_.data().classes.size(); ++i)
             {
                 const ClassGroup &c = repo_.data().classes[i];
+                std::vector<const Teacher *> teachers =
+                    repo_.teachersOfClass(c.getId());
+                std::string teacherText;
+                for (size_t k = 0; k < teachers.size(); ++k)
+                {
+                    if (k > 0)
+                        teacherText += ",";
+                    teacherText += teachers[k]->getId();
+                }
                 std::cout << padRight(c.getId(), 12)
                           << padRight(c.getName(), 16)
                           << padRight(std::to_string(c.getGrade()), 8)
-                          << (c.getHeadTeacherId().empty()
-                                  ? "—"
-                                  : c.getHeadTeacherId())
-                          << "\n";
+                          << padRight(c.getHeadTeacherId().empty()
+                                          ? "—"
+                                          : c.getHeadTeacherId(),
+                                      10)
+                          << (teacherText.empty() ? "—" : teacherText) << "\n";
             }
             continue;
         }
@@ -876,6 +887,8 @@ bool AdminSession::handleTeacherData()
     while (true)
     {
         printHeader("教师数据管理");
+        std::cout << "提示：这里的“任教班级”只表示任课关系；"
+                     "班主任请在“班级数据管理”中设置。\n";
         int action = 0;
         std::cout << "  1. 新增教师\n  2. 修改教师\n  3. 删除教师\n"
                   << "  4. 查看教师列表\n  0. 返回上级\n";
