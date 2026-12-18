@@ -60,6 +60,19 @@ bool parseScore(const std::string &text, int &score)
     return true;
 }
 
+bool isScorePlaceholder(const std::string &text)
+{
+    std::string value = trimText(text);
+    return value == "请填分数" || value == "填分数" ||
+           value == "（请填分数）" || value == "(请填分数)";
+}
+
+bool isStatusPlaceholder(const std::string &text)
+{
+    std::string value = trimText(text);
+    return value == "可留空" || value == "（可留空）" || value == "(可留空)";
+}
+
 std::string lineError(int line, const std::string &reason)
 {
     std::ostringstream oss;
@@ -383,7 +396,12 @@ Result ImportService::previewCourseScores(const SessionUser &actor,
             statusToken = fields[3];
         }
 
-        // 模板里整行未填写（分数和状态都为空）时跳过。
+        // 模板中的占位文字视为未填写。
+        if (isScorePlaceholder(scoreToken))
+            scoreToken.clear();
+        if (isStatusPlaceholder(statusToken))
+            statusToken.clear();
+        // 整行未填写（分数和状态都为空）时跳过。
         if (scoreToken.empty() && statusToken.empty())
             continue;
 
@@ -535,6 +553,7 @@ Result ImportService::writeCourseImportTemplate(const SessionUser &actor,
            "整行不填会跳过。\n"
         << "# “状态”列可留空；normal=正常，absent=缺考。\n"
         << "# 下面的当前成绩仅供参考，不需要填写，导入时会忽略。\n"
+        << "# 分数列的“请填分数”请替换成成绩；状态列的“可留空”可保留。\n"
         << "# 当前成绩参考：\n";
 
     std::vector<const Student *> students = repo_.studentsOfClass(classId);
@@ -550,10 +569,10 @@ Result ImportService::writeCourseImportTemplate(const SessionUser &actor,
             << "：" << current << "\n";
     }
 
-    oss << "学号\t姓名\t分数\t状态\n";
+    oss << "学号,姓名,分数,状态\n";
     for (size_t i = 0; i < students.size(); ++i)
-        oss << students[i]->getId() << '\t' << students[i]->getName()
-            << "\t\t\n";
+        oss << students[i]->getId() << ',' << students[i]->getName()
+            << ",请填分数,可留空\n";
 
     std::string error;
     if (!fileio::writeFile(path, ensureUtf8Bom(oss.str()), error))
