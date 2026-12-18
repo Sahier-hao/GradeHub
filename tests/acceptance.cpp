@@ -199,8 +199,21 @@ int main()
               reloaded.findSubject("S_ENG") != 0 &&
               reloaded.findSubject("S_ENG")->getCredit() == 3.0 &&
               reloaded.findSubject("S_CS") != 0 &&
-              reloaded.findSubject("S_CS")->getCredit() == 4.0,
-          "课程学分保存/读取一致：高等数学 5、大学英语 3、C++ 4");
+              reloaded.findSubject("S_CS")->getCredit() == 4.0 &&
+              reloaded.findSubject("S_LA") != 0 &&
+              reloaded.findSubject("S_LA")->getCredit() == 5.0 &&
+              reloaded.findSubject("S_DM") != 0 &&
+              reloaded.findSubject("S_DM")->getCredit() == 3.0 &&
+              reloaded.findSubject("S_DS") != 0 &&
+              reloaded.findSubject("S_DS")->getCredit() == 4.0,
+          "课程学分保存/读取一致：高等数学 5、大学英语 3、C++ 4、线性代数 5、离散数学 3、数据结构 4");
+    check(reloaded.findExamForSubject("S_MATH") != 0 &&
+              reloaded.findExamForSubject("S_MATH")->getId() == "E_T1" &&
+              reloaded.findExamForSubject("S_LA") != 0 &&
+              reloaded.findExamForSubject("S_LA")->getId() == "E_T2" &&
+              reloaded.findExamForSubject("S_DS") != 0 &&
+              reloaded.findExamForSubject("S_DS")->getId() == "E_T2",
+          "课程只属于一个学期：第一学期与第二学期课程互不重复");
     check(reloaded.findScore("20260013", "E_T1", "S_MATH") != 0 &&
               reloaded.findScore("20260013", "E_T1", "S_MATH")->getScore() == 59,
           "学生辛第一学期数学初始为 59");
@@ -283,9 +296,9 @@ int main()
     check(academic.courses.size() == 6 &&
               academic.courses[0].examName == "2026-2027学年第一学期" &&
               academic.courses[3].examName == "2026-2027学年第二学期" &&
-              academic.courses[3].subjectName == "高等数学" &&
+              academic.courses[3].subjectName == "线性代数" &&
               academic.courses[5].subjectName == "数据结构",
-          "累计绩点明细按学期列出 6 门课程（第二学期含数据结构）");
+          "累计绩点明细按学期列出 6 门课程（第二学期线性代数、离散数学、数据结构）");
     check(academic.failedCount == 2,
           "学生辛累计不及格课程 2 门（第一学期高等数学、C++程序设计）");
 
@@ -311,37 +324,42 @@ int main()
                .success,
           "学生不能查看其他班排名");
 
-    // 学业预警按所选学期评定，奖学金按所选学期所在学年（全部学期）评定。
+    // 学业预警按入学以来累计挂科学分评定，奖学金按学年评定。
     WarningBoard warningBoard;
-    Result warned =
-        academics.assessWarning(teacher, "C2601", "E_T2", warningBoard);
-    check(warned.success && warningBoard.rows.size() == 4 &&
-              warningBoard.excluded.size() == 1 &&
-              contains(warningBoard.excluded[0], "学生丁"),
-          "学业预警按第二学期评定：学生丁缺考单列");
-    const WarningRow *yellowRow = 0;
+    Result warned = academics.assessWarning(teacher, "C2601", warningBoard);
+    check(warned.success && warningBoard.rows.size() == 5 &&
+              warningBoard.excluded.empty(),
+          "学业预警按入学以来累计挂科学分评定（软件2601 全部 5 人）");
+    const WarningRow *dingRow = 0;
     for (size_t i = 0; i < warningBoard.rows.size(); ++i)
     {
-        if (warningBoard.rows[i].studentId == "20260005")
-            yellowRow = &warningBoard.rows[i];
+        if (warningBoard.rows[i].studentId == "20260004")
+            dingRow = &warningBoard.rows[i];
     }
-    check(yellowRow != 0 && yellowRow->semesterRank == 4 &&
-              yellowRow->warning == WarningLevel::Yellow,
-          "学生戊第二学期绩点偏低且排名靠后触发黄色预警");
+    check(dingRow != 0 && dingRow->failedCredits == 11.0 &&
+              dingRow->failedCount == 2 && dingRow->missingCount == 0 &&
+              dingRow->warning == WarningLevel::Orange,
+          "学生丁累计挂科学分 11（高等数学 5 + 大学英语 3 + 离散数学缺考 3），橙色预警");
 
-    warned = academics.assessWarning(teacher, "C2602", "E_T2", warningBoard);
-    const WarningRow *orangeRow = 0;
+    warned = academics.assessWarning(teacher, "C2602", warningBoard);
+    const WarningRow *xinRow = 0;
+    const WarningRow *renRow = 0;
     for (size_t i = 0; i < warningBoard.rows.size(); ++i)
     {
         if (warningBoard.rows[i].studentId == "20260013")
-            orangeRow = &warningBoard.rows[i];
+            xinRow = &warningBoard.rows[i];
+        if (warningBoard.rows[i].studentId == "20260014")
+            renRow = &warningBoard.rows[i];
     }
     check(warned.success && warningBoard.rows.size() == 4 &&
-              orangeRow != 0 && orangeRow->warning == WarningLevel::Orange &&
-              orangeRow->semesterRank == 4,
-          "软件2602 学生辛第二学期低绩点、排名靠后触发橙色预警");
-    check(!academics.assessWarning(student, "C2602", "E_T2", warningBoard)
-               .success,
+              xinRow != 0 && xinRow->failedCredits == 9.0 &&
+              xinRow->warning == WarningLevel::Orange,
+          "学生辛累计挂科学分 9（高等数学 5 + C++ 4），橙色预警");
+    check(renRow != 0 && renRow->failedCredits == 0.0 &&
+              renRow->missingCount == 1 &&
+              renRow->warning == WarningLevel::None,
+          "学生壬未录入课程不计入挂科学分，并在行内标注");
+    check(!academics.assessWarning(student, "C2602", warningBoard).success,
           "学生不能生成班级学业预警");
 
     ScholarshipBoard scholarshipBoard;
@@ -398,10 +416,10 @@ int main()
     check(exported.success && !personalExport.empty(),
           "学生个人单科成绩报表导出成功");
     std::string personalText = readText(personalExport);
-    check(hasUtf8Bom(personalText) && contains(personalText, "数学") &&
+    check(hasUtf8Bom(personalText) && contains(personalText, "高等数学") &&
               contains(personalText, "59") &&
-              contains(personalText, "66"),
-          "个人成绩导出使用 UTF-8 BOM 且包含筛选科目与两次考试");
+              contains(personalText, "第一学期"),
+          "个人成绩导出使用 UTF-8 BOM 且包含筛选课程与所属学期");
     std::string allPersonalExport;
     check(exports.exportStudentReport(student, "", allPersonalExport).success &&
               contains(readText(allPersonalExport), "全部成绩") &&
@@ -522,15 +540,15 @@ int main()
                   auditRows.size() == 1,
               "操作日志完整记录 ExportService 导出行为");
 
-        // 5. AcademicPolicy 策略可配置化验证（预警按学期、奖学金按学年）
+        // 5. AcademicPolicy 策略可配置化验证（预警按累计挂科学分、奖学金按学年）
         AcademicPolicy strictPolicy;
         strictPolicy.firstScholarshipGpa = 4.1;
-        strictPolicy.yellowGpaThreshold = 3.8;
+        strictPolicy.redFailedCredits = 5.0;
         AcademicService strictAcademics(repo, rankings, strictPolicy);
         WarningBoard strictWarning;
         ScholarshipBoard strictScholarship;
         check(strictAcademics
-                  .assessWarning(teacher, "C2601", "E_T2", strictWarning)
+                  .assessWarning(teacher, "C2601", strictWarning)
                   .success &&
                   strictAcademics
                       .assessScholarship(teacher, "C2601", "E_T2",
@@ -541,7 +559,7 @@ int main()
         const ScholarshipRow *strictTop = 0;
         for (size_t i = 0; i < strictWarning.rows.size(); ++i)
         {
-            if (strictWarning.rows[i].studentId == "20260001")
+            if (strictWarning.rows[i].studentId == "20260004")
                 strictWarned = &strictWarning.rows[i];
         }
         for (size_t i = 0; i < strictScholarship.rows.size(); ++i)
@@ -550,10 +568,10 @@ int main()
                 strictTop = &strictScholarship.rows[i];
         }
         check(strictWarned != 0 &&
-                  strictWarned->warning == WarningLevel::Yellow &&
+                  strictWarned->warning == WarningLevel::Red &&
                   strictTop != 0 &&
                   strictTop->scholarship == ScholarshipLevel::Second,
-              "提高策略阈值后预警与奖学金档位按新策略动态调整");
+              "调整策略阈值后预警与奖学金档位按新策略动态调整");
     }
 
     SubjectStatistics stats;
@@ -1219,19 +1237,30 @@ int main()
     check(dataAdmin.removeSubject(dataAdminUser, "S_PHY").success,
           "未被引用的科目可以删除");
 
-    check(dataAdmin.addExam(dataAdminUser, Exam("E_QUIZ", "小测", "2026-12-01",
-                                                std::vector<std::string>(1, "S_MATH")))
+    check(dataAdmin.addSubject(dataAdminUser,
+                               Subject("S_TMP", "临时课程", 100, 60))
               .success,
-          "管理员可以新增考试");
+          "为学期课程约束测试新增课程");
+    check(dataAdmin.addExam(dataAdminUser,
+                            Exam("E_QUIZ", "小测", "2026-12-01",
+                                 std::vector<std::string>(1, "S_TMP")))
+              .success,
+          "管理员可以新增学期");
+    check(!dataAdmin.addExam(dataAdminUser,
+                             Exam("E_DUP", "重复课程", "2026-12-02",
+                                  std::vector<std::string>(1, "S_MATH")))
+               .success,
+          "课程已属于其他学期时拒绝新增学期");
     check(!dataAdmin.addExam(dataAdminUser,
                              Exam("E_BAD", "坏考试", "2026-12-02",
                                   std::vector<std::string>(1, "S_NONE")))
                .success,
-          "考试包含不存在的科目时被拒绝");
+          "学期包含不存在的课程时被拒绝");
     check(!dataAdmin.removeExam(dataAdminUser, "E_T1").success,
-          "仍有成绩的考试不能删除");
-    check(dataAdmin.removeExam(dataAdminUser, "E_QUIZ").success,
-          "无成绩的考试可以删除");
+          "仍有成绩的学期不能删除");
+    check(dataAdmin.removeExam(dataAdminUser, "E_QUIZ").success &&
+              dataAdmin.removeSubject(dataAdminUser, "S_TMP").success,
+          "无成绩的学期与课程可以删除");
 
     {
         FlakyStore dataAdminFlaky(dataAdminDir);
@@ -1558,6 +1587,16 @@ int main()
         checkNear(allSummary.passRate, 75.0, 1e-9,
                   "筛选结果汇总及格率 75.0%");
 
+        ScreenFilter mismatch;
+        mismatch.examId = "E_T2";
+        mismatch.subjectIds.push_back("S_MATH");
+        screenRows.clear();
+        screenResult = screen.screen(screenAdmin, mismatch,
+                                     std::vector<ScreenSortKey>(), screenRows);
+        check(!screenResult.success &&
+                  contains(screenResult.message, "不属于"),
+              "课程不属于所选学期时拒绝筛选");
+
         // 越权
         ScreenFilter otherClass;
         otherClass.classIds.push_back("C2602");
@@ -1611,7 +1650,7 @@ int main()
         // 1. ScreenService 缺考筛选 Bug 2 修复与筛选导出日志埋点
         ScreenFilter absentFilter;
         absentFilter.examId = "E_T2";
-        absentFilter.subjectIds.push_back("S_ENG");
+        absentFilter.subjectIds.push_back("S_DM");
         absentFilter.status = "absent";
         std::vector<ScreenRow> absentRows;
         Result absentRes = auditScreen.screen(
@@ -1803,18 +1842,34 @@ int main()
                   courseRepo.findSubject("S_ENG")->getName() == "大学英语" &&
                   courseRepo.findSubject("S_CS") != 0 &&
                   courseRepo.findSubject("S_CS")->getName() == "C++程序设计" &&
+                  courseRepo.findSubject("S_LA") != 0 &&
+                  courseRepo.findSubject("S_LA")->getName() == "线性代数" &&
+                  courseRepo.findSubject("S_DM") != 0 &&
+                  courseRepo.findSubject("S_DM")->getName() == "离散数学" &&
                   courseRepo.findSubject("S_DS") != 0 &&
                   courseRepo.findSubject("S_DS")->getName() == "数据结构",
-              "演示课程采用大学课程名称（高等数学/大学英语/C++程序设计/数据结构）");
+              "演示课程采用大学课程名称（高等数学/大学英语/C++程序设计/线性代数/离散数学/数据结构）");
 
         const Exam *firstExam = courseRepo.findExam("E_T1");
         const Exam *secondExam = courseRepo.findExam("E_T2");
         check(firstExam != 0 && secondExam != 0 &&
                   firstExam->includesSubject("S_CS") &&
+                  firstExam->includesSubject("S_MATH") &&
+                  firstExam->includesSubject("S_ENG") &&
                   !firstExam->includesSubject("S_DS") &&
+                  !firstExam->includesSubject("S_LA") &&
+                  !firstExam->includesSubject("S_DM") &&
+                  secondExam->includesSubject("S_LA") &&
+                  secondExam->includesSubject("S_DM") &&
                   secondExam->includesSubject("S_DS") &&
-                  !secondExam->includesSubject("S_CS"),
-              "每学期课程可不同：第一学期 C++程序设计，第二学期 数据结构");
+                  !secondExam->includesSubject("S_CS") &&
+                  !secondExam->includesSubject("S_MATH") &&
+                  !secondExam->includesSubject("S_ENG") &&
+                  courseRepo.findExamForSubject("S_MATH") != 0 &&
+                  courseRepo.findExamForSubject("S_MATH")->getId() == "E_T1" &&
+                  courseRepo.findExamForSubject("S_DS") != 0 &&
+                  courseRepo.findExamForSubject("S_DS")->getId() == "E_T2",
+              "一门课程只属于一个学期：第一学期与第二学期课程互不重复");
 
         GradeService semesterGrades(courseRepo);
         SessionUser semesterStudent("s20260013", Role::Student, "20260013",
@@ -1824,13 +1879,13 @@ int main()
         Result result = semesterGrades.queryForStudent(
             semesterStudent, "20260013", "E_T2", secondReport);
         check(result.success && secondReport.subjects.size() == 3 &&
-                  secondReport.subjects[0].subjectName == "高等数学" &&
+                  secondReport.subjects[0].subjectName == "线性代数" &&
                   secondReport.subjects[0].score == 66 &&
-                  secondReport.subjects[1].subjectName == "大学英语" &&
+                  secondReport.subjects[1].subjectName == "离散数学" &&
                   secondReport.subjects[1].score == 70 &&
                   secondReport.subjects[2].subjectName == "数据结构" &&
                   secondReport.subjects[2].score == 60,
-              "学生按学期查看第二学期课程：高等数学 66、大学英语 70、数据结构 60");
+              "学生按学期查看第二学期课程：线性代数 66、离散数学 70、数据结构 60");
         check(secondReport.total == 196 && secondReport.complete,
               "学生第二学期按学期汇总总分 196");
 

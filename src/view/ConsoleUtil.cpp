@@ -494,7 +494,7 @@ void printStudentProfile(const Student &student, const ClassGroup &cls)
     std::cout << "学号：" << student.getId() << "\n"
               << "姓名：" << student.getName() << "\n"
               << "性别：" << student.getGender() << "\n"
-              << "年级：" << student.getGrade() << "\n"
+              << "入学年份：" << student.getGrade() << "\n"
               << "班级：" << cls.getName() << "（" << cls.getId() << "）\n"
               << "联系方式：" << student.getPhone() << "\n"
               << "说明：以上信息由管理员或教师维护，学生端只读。\n";
@@ -573,21 +573,22 @@ void printAcademicOverview(const AcademicOverview &overview)
 void printWarningBoard(const WarningBoard &board)
 {
     printHeader("学业预警");
-    std::cout << "班级：" << board.className << "    学期：" << board.examName
+    std::cout << "班级：" << board.className
               << "    可评定人数：" << board.participantCount << "\n\n";
     std::cout << padRight("学号", 14) << padRight("姓名", 12)
-              << padRight("学期均分", 10) << padRight("学期绩点", 10)
-              << padRight("挂科", 8) << padRight("学期排名", 10)
-              << "预警\n";
+              << padRight("累计均分", 10) << padRight("累计绩点", 10)
+              << padRight("挂科学分", 10) << padRight("挂科数", 8)
+              << padRight("未录入", 8) << "预警\n";
     for (size_t i = 0; i < board.rows.size(); ++i)
     {
         const WarningRow &row = board.rows[i];
         std::cout << padRight(row.studentId, 14)
                   << padRight(row.studentName, 12)
-                  << padRight(formatFixed(row.semesterAverage, 2), 10)
-                  << padRight(formatFixed(row.semesterGpa, 2), 10)
+                  << padRight(formatFixed(row.cumulativeAverage, 2), 10)
+                  << padRight(formatFixed(row.cumulativeGpa, 2), 10)
+                  << padRight(formatFixed(row.failedCredits, 1), 10)
                   << padRight(formatFixed(row.failedCount, 0), 8)
-                  << padRight(formatFixed(row.semesterRank, 0), 10)
+                  << padRight(formatFixed(row.missingCount, 0), 8)
                   << warningLevelText(row.warning) << "\n";
     }
     if (board.rows.empty())

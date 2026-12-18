@@ -206,7 +206,7 @@ Result ExportService::exportClassStudents(const SessionUser &user,
     std::ostringstream out;
     out << "# GradeHub 班级学生信息\n"
         << "# 班级\t" << sanitizeTsvField(cls->getName()) << "\n"
-        << "学号\t姓名\t性别\t年级\t班级\t联系方式\n";
+        << "学号\t姓名\t性别\t入学年份\t班级\t联系方式\n";
     std::vector<const Student *> students = repo_.studentsOfClass(classId);
     for (size_t i = 0; i < students.size(); ++i)
     {

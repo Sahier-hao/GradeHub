@@ -228,6 +228,18 @@ Result ScreenService::screen(const SessionUser &user, const ScreenFilter &filter
         filter.status != "absent" && filter.status != "missing" &&
         filter.status != "failed" && filter.status != "passed")
         return Result::fail("状态筛选非法：" + filter.status);
+    for (size_t i = 0; i < filter.subjectIds.size(); ++i)
+    {
+        const Subject *subject = repo_.findSubject(filter.subjectIds[i]);
+        if (subject == 0)
+            return Result::fail("课程不存在：" + filter.subjectIds[i]);
+        if (!filter.examId.empty())
+        {
+            const Exam *exam = repo_.findExam(filter.examId);
+            if (exam != 0 && !exam->includesSubject(subject->getId()))
+                return Result::fail("课程不属于所选学期：" + subject->getId());
+        }
+    }
 
     // 3. 组合过滤
     for (size_t c = 0; c < classes.size(); ++c)

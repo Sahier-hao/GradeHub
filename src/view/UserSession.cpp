@@ -312,53 +312,16 @@ bool UserSession::chooseSubjectForExam(const std::string &examId, bool allowAll,
     return true;
 }
 
-bool UserSession::chooseExamForSubject(const std::string &subjectId,
-                                       const std::string &prompt,
-                                       std::string &examId)
+bool UserSession::resolveExamForSubject(const std::string &subjectId,
+                                        std::string &examId)
 {
-    std::vector<Exam> exams = trends_.sortedExams();
-    std::vector<Exam> filtered;
-    for (size_t i = 0; i < exams.size(); ++i)
-        if (exams[i].includesSubject(subjectId))
-            filtered.push_back(exams[i]);
-
-    if (filtered.empty())
+    const Exam *exam = repo_.findExamForSubject(subjectId);
+    if (exam == 0)
     {
-        std::cout << "该课程没有可用学期。\n";
+        std::cout << "该课程尚未分配到学期。\n";
         return false;
     }
-
-    int defaultChoice = -1;
-    std::string defaultLabel;
-    std::cout << "\n" << prompt << "：\n";
-    for (size_t i = 0; i < filtered.size(); ++i)
-    {
-        std::cout << "  " << (i + 1) << ". " << filtered[i].getName() << "（"
-                  << filtered[i].getDate() << "）";
-        if (filtered[i].getId() == lastExamId_)
-        {
-            defaultChoice = static_cast<int>(i + 1);
-            defaultLabel = filtered[i].getName();
-            std::cout << " [上次]";
-        }
-        std::cout << "\n";
-    }
-    std::cout << "  0. 返回\n";
-
-    std::string ask = defaultChoice > 0
-                          ? ("请选择学期（回车沿用：" + defaultLabel +
-                             "，0 返回）: ")
-                          : "请选择学期（0 返回）: ";
-    int choice = 0;
-    if (!readChoiceOrDefault(ask, 0, static_cast<int>(filtered.size()),
-                             defaultChoice, choice))
-        return false;
-    if (choice == 0)
-    {
-        skipNextPause_ = true;
-        return false;
-    }
-    examId = filtered[static_cast<size_t>(choice - 1)].getId();
+    examId = exam->getId();
     lastExamId_ = examId;
     return true;
 }

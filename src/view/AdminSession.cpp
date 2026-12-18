@@ -637,7 +637,7 @@ bool AdminSession::handleStudentData()
             phone = current->getPhone();
             if (!readKeepText("姓名", name, name) ||
                 !readKeepText("性别", gender, gender) ||
-                !readKeepInt("年级", grade, grade) ||
+                !readKeepInt("入学年份", grade, grade) ||
                 !readKeepText("班级编号", classId, classId) ||
                 !readKeepText("联系电话", phone, phone))
                 return false;
@@ -648,7 +648,7 @@ bool AdminSession::handleStudentData()
                 return false;
             if (!readLine("性别: ", gender))
                 return false;
-            if (!readInt("年级: ", grade))
+            if (!readInt("入学年份: ", grade))
                 return false;
             if (!readLine("班级编号: ", classId))
                 return false;
@@ -999,7 +999,7 @@ bool AdminSession::handleScoreData()
 
         std::string classId, examId, subjectId;
         if (!chooseClass(classId) || !chooseAnySubject(subjectId) ||
-            !chooseExamForSubject(subjectId, "选择学期", examId))
+            !resolveExamForSubject(subjectId, examId))
             continue;
 
         while (true)
@@ -1120,13 +1120,13 @@ bool AdminSession::handleScreen()
         return true;
     if (!trimText(input).empty())
         filter.classIds.push_back(trimText(input));
+    if (!readLine("学期编号（空=全部）: ", input))
+        return true;
+    filter.examId = trimText(input);
     if (!readLine("课程编号（空=全部）: ", input))
         return true;
     if (!trimText(input).empty())
         filter.subjectIds.push_back(trimText(input));
-    if (!readLine("学期编号（空=全部）: ", input))
-        return true;
-    filter.examId = trimText(input);
     if (!readLine("关键字（学号/姓名，空=不限）: ", input))
         return true;
     filter.keyword = trimText(input);

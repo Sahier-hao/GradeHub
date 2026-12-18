@@ -86,7 +86,7 @@ bool TeacherSession::handleScoreEntry()
         return true;
     if (!chooseAnySubject(subjectId))
         return true;
-    if (!chooseExamForSubject(subjectId, "选择学期", examId))
+    if (!resolveExamForSubject(subjectId, examId))
         return true;
 
     while (true)
@@ -183,7 +183,7 @@ bool TeacherSession::handleRanking()
     {
         if (!chooseAnySubject(subjectId))
             return true;
-        if (!chooseExamForSubject(subjectId, "选择学期", examId))
+        if (!resolveExamForSubject(subjectId, examId))
             return true;
     }
     else
@@ -233,7 +233,7 @@ bool TeacherSession::handleRanking()
             if (!chooseAnySubject(nextSubject))
                 continue;
             std::string nextExam = examId;
-            if (!chooseExamForSubject(nextSubject, "选择学期", nextExam))
+            if (!resolveExamForSubject(nextSubject, nextExam))
                 continue;
             metric = nextMetric;
             subjectId = nextSubject;
@@ -258,7 +258,7 @@ bool TeacherSession::handleStatistics()
         return true;
     if (!chooseAnySubject(subjectId))
         return true;
-    if (!chooseExamForSubject(subjectId, "选择学期", examId))
+    if (!resolveExamForSubject(subjectId, examId))
         return true;
 
     SubjectStatistics stats;
@@ -279,7 +279,7 @@ bool TeacherSession::handleReport()
         return true;
     if (!chooseAnySubject(subjectId))
         return true;
-    if (!chooseExamForSubject(subjectId, "选择学期", examId))
+    if (!resolveExamForSubject(subjectId, examId))
         return true;
 
     SubjectStatistics stats;
@@ -416,7 +416,7 @@ bool TeacherSession::handleAbsence()
         return true;
     if (!chooseAnySubject(subjectId))
         return true;
-    if (!chooseExamForSubject(subjectId, "选择学期", examId))
+    if (!resolveExamForSubject(subjectId, examId))
         return true;
 
     while (true)
@@ -561,7 +561,7 @@ bool TeacherSession::handleStudentManagement()
                       << "学号：" << current.getId() << "（不可修改）\n"
                       << "姓名：" << current.getName() << "\n"
                       << "性别：" << current.getGender() << "\n"
-                      << "年级：" << current.getGrade() << "（随班级备案）\n"
+                      << "入学年份：" << current.getGrade() << "（随班级备案）\n"
                       << "班级：" << profile.classGroup.getName()
                       << "（不可在此迁移）\n"
                       << "联系方式：" << current.getPhone() << "\n";
@@ -635,14 +635,12 @@ bool TeacherSession::handleExports()
 
 bool TeacherSession::handleWarning()
 {
-    std::string classId, examId;
+    std::string classId;
     if (!chooseClass(classId))
-        return true;
-    if (!chooseExam(examId))
         return true;
 
     WarningBoard board;
-    Result result = academics_.assessWarning(user_, classId, examId, board);
+    Result result = academics_.assessWarning(user_, classId, board);
     if (!result.success)
     {
         std::cout << "学业预警失败：" << result.message << "\n";
@@ -701,13 +699,13 @@ bool TeacherSession::handleScreen()
         return true;
     if (!trimText(input).empty())
         filter.classIds.push_back(trimText(input));
+    if (!readLine("学期编号（空=全部）: ", input))
+        return true;
+    filter.examId = trimText(input);
     if (!readLine("课程编号（空=全部）: ", input))
         return true;
     if (!trimText(input).empty())
         filter.subjectIds.push_back(trimText(input));
-    if (!readLine("学期编号（空=全部）: ", input))
-        return true;
-    filter.examId = trimText(input);
     if (!readLine("关键字（学号/姓名，空=不限）: ", input))
         return true;
     filter.keyword = trimText(input);

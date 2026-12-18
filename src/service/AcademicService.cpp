@@ -94,6 +94,7 @@ struct GradeSummary
     int absentCount;
     int missingCount;
     int failedCount;
+    double failedCredits;
     double scoreSum;
     double creditSum;
     double pointSum;
@@ -101,8 +102,8 @@ struct GradeSummary
 
     GradeSummary()
         : courseCount(0), normalCount(0), absentCount(0), missingCount(0),
-          failedCount(0), scoreSum(0.0), creditSum(0.0), pointSum(0.0),
-          earnedCredits(0.0) {}
+          failedCount(0), failedCredits(0.0), scoreSum(0.0), creditSum(0.0),
+          pointSum(0.0), earnedCredits(0.0) {}
 
     bool complete() const
     {
@@ -146,6 +147,8 @@ GradeSummary summarizeStudent(const Repository &repo,
             if (!record->isNormal())
             {
                 ++summary.absentCount;
+                // 缺考按不及格计入累计挂科学分。
+                summary.failedCredits += subject->getCredit();
                 continue;
             }
 
@@ -157,7 +160,10 @@ GradeSummary summarizeStudent(const Repository &repo,
             summary.pointSum += point * subject->getCredit();
             summary.creditSum += subject->getCredit();
             if (record->getScore() < subject->getPassMark())
+            {
                 ++summary.failedCount;
+                summary.failedCredits += subject->getCredit();
+            }
             else
                 summary.earnedCredits += subject->getCredit();
         }
@@ -177,29 +183,6 @@ std::vector<const Exam *> collectAllExams(const Repository &repo)
                   return left->getId() < right->getId();
               });
     return exams;
-}
-
-void rankWarningsByAverage(const std::vector<WarningRow> &rows,
-                           std::vector<int> &ranks)
-{
-    ranks.assign(rows.size(), 0);
-    std::vector<size_t> order(rows.size());
-    for (size_t i = 0; i < order.size(); ++i)
-        order[i] = i;
-    std::stable_sort(order.begin(), order.end(), [&rows](size_t a, size_t b) {
-        return rows[a].semesterAverage > rows[b].semesterAverage;
-    });
-    int rank = 0;
-    double previous = 0.0;
-    for (size_t i = 0; i < order.size(); ++i)
-    {
-        if (i == 0 || rows[order[i]].semesterAverage != previous)
-        {
-            rank = static_cast<int>(i) + 1;
-            previous = rows[order[i]].semesterAverage;
-        }
-        ranks[order[i]] = rank;
-    }
 }
 
 void rankScholarshipsByYearGpa(const std::vector<ScholarshipRow> &rows,
@@ -272,25 +255,13 @@ double AcademicService::scoreToGradePoint(int score, int fullMark,
                                        AcademicPolicy());
 }
 
-WarningLevel AcademicService::evaluateWarning(double gpa, int failedCount,
-                                              int rank,
-                                              int participantCount) const
+WarningLevel AcademicService::evaluateWarning(double failedCredits) const
 {
-    bool inBottomBand =
-        participantCount > 0 && policy_.yellowBottomRatio > 0.0 &&
-        rank > 0 &&
-        static_cast<double>(rank) >
-            static_cast<double>(participantCount) *
-                    (1.0 - policy_.yellowBottomRatio) +
-                1e-9;
-
-    if (failedCount >= policy_.redFailedCount || gpa < policy_.redGpaThreshold)
+    if (failedCredits >= policy_.redFailedCredits)
         return WarningLevel::Red;
-    if (failedCount >= policy_.orangeFailedCount ||
-        gpa < policy_.orangeGpaThreshold)
+    if (failedCredits >= policy_.orangeFailedCredits)
         return WarningLevel::Orange;
-    if (failedCount >= policy_.yellowFailedCount ||
-        gpa < policy_.yellowGpaThreshold || inBottomBand)
+    if (failedCredits >= policy_.yellowFailedCredits)
         return WarningLevel::Yellow;
     return WarningLevel::None;
 }
@@ -460,7 +431,6 @@ Result AcademicService::assessStudent(const SessionUser &user,
 
 Result AcademicService::assessWarning(const SessionUser &user,
                                       const std::string &classId,
-                                      const std::string &examId,
                                       WarningBoard &out) const
 {
     out = WarningBoard();
@@ -472,69 +442,53 @@ Result AcademicService::assessWarning(const SessionUser &user,
     const ClassGroup *cls = repo_.findClass(classId);
     if (cls == 0)
         return Result::fail("班级不存在: " + classId);
-    const Exam *exam = repo_.findExam(examId);
-    if (exam == 0)
-        return Result::fail("学期不存在: " + examId);
 
     out.classId = cls->getId();
     out.className = cls->getName();
-    out.examId = exam->getId();
-    out.examName = exam->getName();
 
-    std::vector<const Exam *> selectedExam(1, exam);
+    std::vector<const Exam *> exams = collectAllExams(repo_);
     std::vector<const Student *> students = repo_.studentsOfClass(classId);
     for (size_t i = 0; i < students.size(); ++i)
     {
         const Student *student = students[i];
-        GradeSummary semester = summarizeStudent(
-            repo_, student->getId(), selectedExam, policy_);
-        if (!semester.complete())
+        GradeSummary summary =
+            summarizeStudent(repo_, student->getId(), exams, policy_);
+        if (summary.normalCount == 0 && summary.absentCount == 0)
         {
             out.excluded.push_back(student->getName() + "（" +
                                    student->getId() +
-                                   "）：学期成绩不齐（缺考/未录入）");
+                                   "）：暂无成绩记录");
             continue;
         }
 
         WarningRow row;
         row.studentId = student->getId();
         row.studentName = student->getName();
-        row.semesterAverage = semester.average();
-        row.semesterGpa = semester.gpa();
-        row.failedCount = semester.failedCount;
+        row.cumulativeAverage = summary.average();
+        row.cumulativeGpa = summary.gpa();
+        row.failedCredits = summary.failedCredits;
+        row.failedCount = summary.failedCount;
+        row.missingCount = summary.missingCount;
+        row.warning = evaluateWarning(row.failedCredits);
         out.rows.push_back(row);
     }
 
     out.participantCount = static_cast<int>(out.rows.size());
-    std::vector<int> ranks;
-    rankWarningsByAverage(out.rows, ranks);
-    for (size_t i = 0; i < out.rows.size(); ++i)
-    {
-        WarningRow &row = out.rows[i];
-        row.semesterRank = ranks[i];
-        row.warning = evaluateWarning(row.semesterGpa, row.failedCount,
-                                      row.semesterRank, out.participantCount);
-    }
-
     std::stable_sort(out.rows.begin(), out.rows.end(),
                      [](const WarningRow &a, const WarningRow &b) {
-                         if (a.semesterRank != b.semesterRank)
-                             return a.semesterRank < b.semesterRank;
-                         if (a.semesterGpa != b.semesterGpa)
-                             return a.semesterGpa > b.semesterGpa;
+                         if (a.failedCredits != b.failedCredits)
+                             return a.failedCredits > b.failedCredits;
+                         if (a.cumulativeGpa != b.cumulativeGpa)
+                             return a.cumulativeGpa < b.cumulativeGpa;
                          return a.studentId < b.studentId;
                      });
 
     std::ostringstream note;
-    note << "学业预警按所选学期评定；仅纳入该学期所有课程均有正常成绩的学生，"
-         << "缺考/未录入单列。红色预警：学期挂科≥"
-         << policy_.redFailedCount << " 或绩点<" << policy_.redGpaThreshold
-         << "；橙色：挂科=" << policy_.orangeFailedCount << " 或绩点<"
-         << policy_.orangeGpaThreshold << "；黄色：挂科="
-         << policy_.yellowFailedCount << "、绩点<"
-         << policy_.yellowGpaThreshold << " 或学期排名处于后 "
-         << static_cast<int>(policy_.yellowBottomRatio * 100 + 0.5)
-         << "%。";
+    note << "学业预警按学生入学以来累计挂科学分评定；挂科学分包含正常成绩低于"
+         << "及格线的课程学分和缺考课程学分，未录入课程暂不计入并在行内标注。"
+         << "红色预警：累计挂科学分≥" << policy_.redFailedCredits
+         << "；橙色：≥" << policy_.orangeFailedCredits
+         << "；黄色：≥" << policy_.yellowFailedCredits << "。";
     out.note = note.str();
     return Result::ok();
 }

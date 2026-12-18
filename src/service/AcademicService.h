@@ -48,14 +48,10 @@ struct AcademicPolicy
     int gpaBand2;
     int gpaBand1;
 
-    // 预警阈值（按所选学期）
-    int redFailedCount;
-    double redGpaThreshold;
-    int orangeFailedCount;
-    double orangeGpaThreshold;
-    int yellowFailedCount;
-    double yellowGpaThreshold;
-    double yellowBottomRatio;
+    // 学业预警阈值：入学以来累计挂科学分
+    double redFailedCredits;
+    double orangeFailedCredits;
+    double yellowFailedCredits;
 
     // 奖学金阈值（按学年累计，均要求学年无挂科）
     double firstScholarshipGpa;
@@ -67,10 +63,8 @@ struct AcademicPolicy
 
     AcademicPolicy()
         : gpaBand4(90), gpaBand3(80), gpaBand2(70), gpaBand1(60),
-          redFailedCount(3), redGpaThreshold(1.0),
-          orangeFailedCount(2), orangeGpaThreshold(2.0),
-          yellowFailedCount(1), yellowGpaThreshold(2.5),
-          yellowBottomRatio(0.20),
+          redFailedCredits(12.0), orangeFailedCredits(8.0),
+          yellowFailedCredits(4.0),
           firstScholarshipGpa(3.5), firstScholarshipTopRatio(0.10),
           secondScholarshipGpa(3.0), secondScholarshipTopRatio(0.30),
           thirdScholarshipGpa(2.5), thirdScholarshipTopRatio(0.50) {}
@@ -131,28 +125,27 @@ struct AcademicOverview
           gpaRank(0), averageRank(0), participantCount(0) {}
 };
 
-// 学业预警：按所选学期评定。
+// 学业预警：按入学以来累计挂科学分评定。
 struct WarningRow
 {
     std::string studentId;
     std::string studentName;
-    double semesterAverage;
-    double semesterGpa;
+    double cumulativeAverage;
+    double cumulativeGpa;
+    double failedCredits;
     int failedCount;
-    int semesterRank;
+    int missingCount;
     WarningLevel warning;
 
     WarningRow()
-        : semesterAverage(0.0), semesterGpa(0.0), failedCount(0),
-          semesterRank(0), warning(WarningLevel::None) {}
+        : cumulativeAverage(0.0), cumulativeGpa(0.0), failedCredits(0.0),
+          failedCount(0), missingCount(0), warning(WarningLevel::None) {}
 };
 
 struct WarningBoard
 {
     std::string classId;
     std::string className;
-    std::string examId;
-    std::string examName;
     int participantCount;
     std::vector<WarningRow> rows;
     std::vector<std::string> excluded;
@@ -202,9 +195,9 @@ public:
     // 累计绩点与班级排名：不按学期筛选，明细中显示每门课程所属学期。
     Result assessStudent(const SessionUser &user, AcademicOverview &out) const;
 
-    // 学业预警：按所选学期限定，要求该学期所有课程成绩齐全。
+    // 学业预警：按学生入学以来累计挂科学分评定。
     Result assessWarning(const SessionUser &user, const std::string &classId,
-                         const std::string &examId, WarningBoard &out) const;
+                         WarningBoard &out) const;
 
     // 奖学金评定：按所选学期所在学年（全部学期）累计，要求学年成绩齐全。
     Result assessScholarship(const SessionUser &user,
@@ -218,8 +211,7 @@ public:
     static double scoreToGradePoint(int score, int fullMark, int passMark);
 
 private:
-    WarningLevel evaluateWarning(double gpa, int failedCount, int rank,
-                                 int participantCount) const;
+    WarningLevel evaluateWarning(double failedCredits) const;
     ScholarshipLevel evaluateScholarship(double gpa, int failedCount, int rank,
                                          int participantCount) const;
 

@@ -39,6 +39,7 @@ std::string scoreStatusToToken(ScoreStatus status); // normal / absent
 bool scoreStatusFromToken(const std::string &token, ScoreStatus &out);
 
 // ---------- 学生 ----------
+// grade_ 表示入学年份（如 2026），与班级的年级归属保持一致。
 class Student
 {
 public:

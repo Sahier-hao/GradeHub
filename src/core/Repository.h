@@ -32,6 +32,8 @@ public:
     const Teacher *findTeacher(const std::string &id) const;
     const Subject *findSubject(const std::string &id) const;
     const Exam *findExam(const std::string &id) const;
+    // 一门课程只能属于一个学期；返回该课程所在学期，未分配时返回 0。
+    const Exam *findExamForSubject(const std::string &subjectId) const;
     const Account *findAccount(const std::string &username) const;
 
     Student *findStudent(const std::string &id);

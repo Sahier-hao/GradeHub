@@ -5,6 +5,7 @@
 
 #include "Repository.h"
 
+#include <map>
 #include <set>
 #include <sstream>
 
@@ -89,6 +90,14 @@ const Exam *Repository::findExam(const std::string &id) const
 {
     for (size_t i = 0; i < data_.exams.size(); ++i)
         if (data_.exams[i].getId() == id)
+            return &data_.exams[i];
+    return 0;
+}
+
+const Exam *Repository::findExamForSubject(const std::string &subjectId) const
+{
+    for (size_t i = 0; i < data_.exams.size(); ++i)
+        if (data_.exams[i].includesSubject(subjectId))
             return &data_.exams[i];
     return 0;
 }
@@ -280,6 +289,7 @@ bool Repository::validate(std::string &error) const
         }
     }
 
+    std::map<std::string, std::string> subjectExam;
     for (size_t i = 0; i < data_.exams.size(); ++i)
     {
         const Exam &e = data_.exams[i];
@@ -309,6 +319,15 @@ bool Repository::validate(std::string &error) const
                 return false;
             }
             seen.insert(subjectId);
+            std::map<std::string, std::string>::const_iterator used =
+                subjectExam.find(subjectId);
+            if (used != subjectExam.end())
+            {
+                error = "课程 " + subjectId + " 只能属于一个学期，当前同时出现在 " +
+                        used->second + " 和 " + e.getId();
+                return false;
+            }
+            subjectExam[subjectId] = e.getId();
         }
     }
 
